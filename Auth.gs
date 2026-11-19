@@ -16,7 +16,7 @@ function pruneExpiredSessions_() {
   const keep=values.slice(1).filter(r=>new Date(r[col]).getTime()>=now), removed=values.length-1-keep.length;
   if(!removed)return 0;
   sh.getRange(2,1,values.length-1,width).clearContent();
-  if(keep.length)sh.getRange(2,1,keep.length,width).setValues(keep);
+  if(keep.length)sh.getRange(2,1,keep.length,width).setValues(keep.map(r=>r.map(toCell_)));
   markWritten_('sessions');
   return removed;
 }
@@ -26,6 +26,23 @@ function getSession(token) {
   if(!session || new Date(session.expiresAt).getTime()<Date.now()) return null;
   const user=rows_('users').find(u=>String(u.userId)===String(session.userId) && (u.active===true||String(u.active)==='TRUE'));
   return user?publicUser_(user):null;
+}
+/** Lets any signed-in user replace their own password after proving the current one; their other devices are signed out. */
+function changeMyPassword(token, currentPassword, newPassword) {
+  const me=requireUser_(token); currentPassword=String(currentPassword||''); newPassword=String(newPassword||'');
+  if(newPassword.length<8)throw new Error('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+  if(newPassword===currentPassword)throw new Error('รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม');
+  return withScriptLock_(()=>{
+    const user=freshRows_('users').find(u=>String(u.userId)===String(me.userId));
+    if(!user||hashPassword_(currentPassword,String(user.salt))!==String(user.passwordHash))throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
+    const salt=Utilities.getUuid();
+    updateObject_('users','userId',user.userId,{salt,passwordHash:hashPassword_(newPassword,salt)});
+    const current=hashPassword_(String(token),'session'), sh=sheet_('sessions'), data=sh.getDataRange().getValues();
+    let signedOut=0;
+    for(let i=data.length-1;i>0;i--)if(String(data[i][1])===String(user.userId)&&String(data[i][0])!==current){sh.deleteRow(i+1);signedOut++;}
+    if(signedOut)markWritten_('sessions');
+    return {signedOutOtherSessions:signedOut};
+  });
 }
 function logout(token) {
   if(!token)return true;

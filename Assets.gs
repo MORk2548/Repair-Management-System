@@ -82,7 +82,7 @@ function importAssets(token, rows) {
     });
     if (added.length) {
       const sh = sheet_('assets'), headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-      sh.getRange(sh.getLastRow() + 1, 1, added.length, headers.length).setValues(added.map(a => headers.map(h => a[h] === undefined ? '' : a[h])));
+      sh.getRange(sh.getLastRow() + 1, 1, added.length, headers.length).setValues(added.map(a => toRow_(headers, a)));
       markWritten_('assets');
     }
     return { added: added.length, skipped };

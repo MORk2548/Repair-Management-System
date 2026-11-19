@@ -65,6 +65,7 @@ function setup_() {
   if (!folderId) { folderId = DriveApp.createFolder('Repair Management System — Attachments').getId(); props.setProperty('UPLOAD_FOLDER_ID', folderId); }
   installDailyTrigger_('cleanupOrphanUploads', 3);
   installDailyTrigger_('notifyOverduePm', 7);
+  installDailyTrigger_('backupDatabase', 2);
   const users = ss.getSheetByName(APP.sheets.users);
   let admin = null;
   if (users.getLastRow() < 2) {
@@ -83,6 +84,25 @@ function setup_() {
 // Each google.script.run call is a fresh execution, so these caches live for one request only.
 let spreadsheet_ = null;
 const rowsCache_ = {};
+const BACKUP_KEEP = 30;
+/** Daily trigger handler: copies the database spreadsheet into a Backups folder and trashes copies beyond the newest BACKUP_KEEP. */
+function backupDatabase(e) { requireTrigger_(e); return backupSpreadsheet_(); }
+function backupSpreadsheet_() {
+  const props = PropertiesService.getScriptProperties(), ssId = props.getProperty('SPREADSHEET_ID');
+  if (!ssId) return null;
+  let folder = null;
+  try { const id = props.getProperty('BACKUP_FOLDER_ID'); if (id) folder = DriveApp.getFolderById(id); } catch (err) { folder = null; }
+  if (!folder || folder.isTrashed()) { folder = DriveApp.createFolder('Repair Management System — Backups'); props.setProperty('BACKUP_FOLDER_ID', folder.getId()); }
+  const copy = DriveApp.getFileById(ssId).makeCopy('Repair DB backup ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm'), folder);
+  const files = [], it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort((a, b) => b.getDateCreated() - a.getDateCreated());
+  const old = files.slice(BACKUP_KEEP);
+  old.forEach(f => f.setTrashed(true));
+  console.log('Backup ' + copy.getName() + ' saved; trashed ' + old.length + ' old copies');
+  return { backupId: copy.getId(), trashed: old.length };
+}
+
 function getSpreadsheet_() {
   if (spreadsheet_) return spreadsheet_;
   const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
@@ -116,16 +136,20 @@ function installDailyTrigger_(handler, hour) {
   ScriptApp.newTrigger(handler).timeBased().everyDays(1).atHour(hour).create(); return true;
 }
 function withScriptLock_(fn) { const lock = LockService.getScriptLock(); lock.waitLock(10000); try { return fn(); } finally { lock.releaseLock(); } }
+// Sheets parses typed text: "=..." becomes a live formula, "0123" loses its zero, "2026-01-01" turns into a date. The leading
+// apostrophe stores the exact text; Sheets hides it and getValues() returns the text without it.
+function toCell_(value) { return typeof value === 'string' && value !== '' ? "'" + value : value; }
+function toRow_(headers, obj) { return headers.map(h => obj[h] === undefined ? '' : toCell_(obj[h])); }
 function appendObject_(key, obj) {
   const sh = sheet_(key), headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
-  sh.appendRow(headers.map(h => obj[h] === undefined ? '' : obj[h]));
+  sh.appendRow(toRow_(headers, obj));
   markWritten_(key);
   return sh.getLastRow();
 }
 function updateObject_(key, idField, id, patch) {
   const sh = sheet_(key), values = sh.getDataRange().getValues(), headers = values[0], idCol = headers.indexOf(idField);
   for (let i=1;i<values.length;i++) if (String(values[i][idCol]) === String(id)) {
-    Object.keys(patch).forEach(k => { const c=headers.indexOf(k); if (c >= 0) sh.getRange(i+1,c+1).setValue(patch[k]); }); markWritten_(key); return true;
+    Object.keys(patch).forEach(k => { const c=headers.indexOf(k); if (c >= 0) sh.getRange(i+1,c+1).setValue(toCell_(patch[k])); }); markWritten_(key); return true;
   }
   return false;
 }
