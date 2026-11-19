@@ -1,10 +1,27 @@
 /** Repair workflows, role-filtered read models, dashboard and category administration. */
+const RECENT_DAYS=90, CLOSED_STATUSES=['เสร็จสิ้น','ยกเลิก'];
+function visibleRepairs_(user) {
+  const repairs=rows_('repairs');
+  return user.role==='User'?repairs.filter(r=>String(r.reporterId)===String(user.userId)):repairs;
+}
+function repairView_({filesJson,historyJson,...r}) { return {...r,files:parseJson_(filesJson,[]),history:parseJson_(historyJson,[])}; }
+/** Sends open jobs and jobs closed in the last RECENT_DAYS; older ones load on demand through listRepairs. */
 function getAppData(token) {
   const user=requireUser_(token), categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE');
-  let repairs=rows_('repairs');
-  if(user.role==='User')repairs=repairs.filter(r=>String(r.reporterId)===String(user.userId));
-  const branches=branchOptions_();
-  return jsonSafe_({user,categories,branches,repairs:repairs.map(({filesJson,historyJson,...r})=>({...r,files:parseJson_(filesJson,[]),history:parseJson_(historyJson,[])})),users:user.role==='Admin'?listUsers(token):[]});
+  const all=visibleRepairs_(user), cutoff=Date.now()-RECENT_DAYS*24*60*60*1000;
+  const recent=all.filter(r=>!CLOSED_STATUSES.includes(r.status)||new Date(r.updatedAt).getTime()>=cutoff);
+  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[]});
+}
+/** Repairs created between from and to (yyyy-MM-dd, script timezone, inclusive); empty bounds are open. */
+function listRepairs(token,from,to) {
+  const user=requireUser_(token), tz=Session.getScriptTimeZone();
+  const bound=(value,time)=>{
+    value=String(value||'');if(!value)return null;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error('รูปแบบวันที่ไม่ถูกต้อง');
+    return Utilities.parseDate(value+' '+time,tz,'yyyy-MM-dd HH:mm:ss').getTime();
+  };
+  const start=bound(from,'00:00:00'), end=bound(to,'23:59:59');
+  return jsonSafe_(visibleRepairs_(user).filter(r=>{const t=new Date(r.createdAt).getTime();return (start===null||t>=start)&&(end===null||t<=end+999);}).map(repairView_));
 }
 function branchOptions_() {
   const options=rows_('branches').filter(b=>b.active===true||String(b.active)==='TRUE').map(b=>({branchId:b.branchId,name:String(b.name)}));
