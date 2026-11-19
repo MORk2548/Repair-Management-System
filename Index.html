@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.min.css">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <div id="loading" class="loading-overlay"><div class="loader-mark"><i class="fa-solid fa-screwdriver-wrench"></i></div><span>กำลังเชื่อมต่อระบบ...</span></div>
+  <section id="loginScreen" class="login-screen hidden">
+    <div class="login-art"><div class="art-grid"></div><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-icon"><i class="fa-solid fa-screwdriver-wrench"></i></div><span class="art-code">FACILITY / SERVICE / 2026</span><div class="login-art-copy"><span class="eyebrow light">ระบบบริหารงานซ่อมบำรุง</span><h1>ทุกปัญหา<br>มีคนดูแล</h1><p>แจ้ง ติดตาม และจัดการงานซ่อมในที่เดียว<br>เพื่อให้ทุกพื้นที่พร้อมใช้งานเสมอ</p></div><span class="art-footer">REPAIR DESK <span>•</span> INTERNAL SERVICE</span></div>
+    <div class="login-panel"><div class="login-brand"><div class="brand-mark"><i class="fa-solid fa-screwdriver-wrench"></i></div><div><b>Repair Desk</b><small>Maintenance portal</small></div></div><div class="login-form-wrap"><span class="eyebrow">ยินดีต้อนรับกลับ</span><h2>เข้าสู่ระบบ</h2><p class="muted">กรอกข้อมูลบัญชีเพื่อเข้าใช้งาน</p><form id="loginForm"><label>ชื่อผู้ใช้<div class="input-icon"><i class="fa-regular fa-user"></i><input name="username" autocomplete="username" placeholder="ระบุชื่อผู้ใช้" required></div></label><label>รหัสผ่าน<div class="input-icon"><i class="fa-solid fa-lock"></i><input name="password" type="password" autocomplete="current-password" placeholder="ระบุรหัสผ่าน" required><button type="button" class="eye-toggle" data-action="toggle-password"><i class="fa-regular fa-eye"></i></button></div></label><button class="btn btn-primary btn-wide" type="submit">เข้าสู่ระบบ <i class="fa-solid fa-arrow-right"></i></button></form><div class="login-note"><i class="fa-solid fa-shield-halved"></i> เข้าใช้งานด้วยบัญชีที่ผู้ดูแลระบบจัดเตรียมไว้ให้</div></div><small class="login-version">REPAIR DESK · VERSION 1.0</small></div>
+  </section>
+  <div id="appShell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar"><div class="side-brand"><div class="brand-mark"><i class="fa-solid fa-screwdriver-wrench"></i></div><div><b>Repair Desk</b><small>MAINTENANCE SYSTEM</small></div><button class="icon-btn close-sidebar" data-action="sidebar-close"><i class="fa-solid fa-xmark"></i></button></div><div class="side-user"><div id="userAvatar" class="avatar">RD</div><div class="side-user-text"><b id="sideUserName">ผู้ใช้งาน</b><small id="sideUserRole">USER</small></div><span class="online-dot"></span></div><div class="nav-label">เมนูหลัก</div><nav id="mainNav" class="main-nav"></nav><div class="sidebar-bottom"><button type="button" class="side-help" data-action="help-open" aria-label="เปิดวิธีใช้งาน"><span class="help-icon"><i class="fa-regular fa-circle-question"></i></span><span><b>วิธีใช้งาน</b><small>คำแนะนำการใช้ระบบ</small></span><i class="fa-solid fa-chevron-right"></i></button><button class="logout-button" data-action="logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> ออกจากระบบ</button><small class="side-version">REPAIR DESK <span>·</span> v1.0.0</small></div></aside>
+    <div id="sidebarScrim" class="sidebar-scrim" data-action="sidebar-close"></div>
+    <main class="main-area"><header class="topbar"><button class="icon-btn menu-toggle" data-action="sidebar-toggle"><i class="fa-solid fa-bars-staggered"></i></button><div class="breadcrumb"><span>ระบบงาน</span><i class="fa-solid fa-chevron-right"></i><b id="pageCrumb">ภาพรวม</b></div><div class="topbar-right"><div class="today-chip"><i class="fa-regular fa-calendar"></i><span id="todayLabel"></span></div><div class="topbar-divider"></div><div class="top-user"><span class="top-user-name" id="topUserName"></span><span class="top-avatar" id="topAvatar">R</span></div></div></header><div id="pageContent" class="page-content"></div></main>
+  </div>
+  <div id="modalRoot"></div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
+  <?!= include('Client'); ?>
+</body>
+</html>

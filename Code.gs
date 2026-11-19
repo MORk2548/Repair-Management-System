@@ -1,0 +1,110 @@
+/** Repair Management System — Apps Script entry point and shared utilities. */
+const APP = Object.freeze({
+  name: 'Repair Desk',
+  version: '1.0.0',
+  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters' },
+  roles: ['Admin', 'User', 'Officer', 'Technician', 'Director'],
+  statuses: ['รอรับงาน', 'กำลังซ่อม', 'เสร็จสิ้น', 'ยกเลิก'],
+  initialCategories: [
+    ['ไฟฟ้า', '#F59E0B', 'fa-bolt', true], ['ประปา', '#06B6D4', 'fa-faucet', true],
+    ['อาคาร/สถานที่', '#8B5CF6', 'fa-building', true], ['คอมพิวเตอร์', '#3B82F6', 'fa-computer', true],
+    ['ครุภัณฑ์', '#10B981', 'fa-chair', true], ['อื่น ๆ', '#64748B', 'fa-screwdriver-wrench', true]
+  ]
+});
+
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle(APP.name + ' | ระบบแจ้งซ่อม')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+
+function include(filename) { return HtmlService.createHtmlOutputFromFile(filename).getContent(); }
+
+function authorizeEmailNotifications_() {
+  const remaining=MailApp.getRemainingDailyQuota();
+  console.log('Email notification authorization complete. Remaining daily recipients: '+remaining);
+  return remaining;
+}
+
+/** Run once from the editor; creates sheets, folders, and a one-time admin credential. */
+function setup_() {
+  const props = PropertiesService.getScriptProperties();
+  let ssId = props.getProperty('SPREADSHEET_ID');
+  let ss = ssId ? SpreadsheetApp.openById(ssId) : SpreadsheetApp.create('Repair Management System — Database');
+  props.setProperty('SPREADSHEET_ID', ss.getId());
+  const specs = [
+    [APP.sheets.users, ['userId','username','passwordHash','salt','fullName','email','role','department','branch','position','active','createdAt']],
+    [APP.sheets.repairs, ['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt']],
+    [APP.sheets.categories, ['categoryId','name','color','icon','active','createdAt']],
+    [APP.sheets.branches, ['branchId','name','active','createdAt']],
+    [APP.sheets.sessions, ['tokenHash','userId','expiresAt']],
+    [APP.sheets.counters, ['year','lastNumber']]
+  ];
+  specs.forEach(([name, headers]) => {
+    let sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sh.getLastRow() === 0) { sh.appendRow(headers); sh.setFrozenRows(1); sh.getRange(1,1,1,headers.length).setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF'); }
+    else {
+      const current=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String);
+      const missing=headers.filter(h=>!current.includes(h));
+      if(missing.length){sh.getRange(1,sh.getLastColumn()+1,1,missing.length).setValues([missing]).setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF');}
+    }
+  });
+  migrateLegacyRepairStatuses_();
+  const cats = ss.getSheetByName(APP.sheets.categories);
+  if (cats.getLastRow() < 2) APP.initialCategories.forEach(c => cats.appendRow([Utilities.getUuid(), c[0], c[1], c[2], c[3], new Date()]));
+  let folderId = props.getProperty('UPLOAD_FOLDER_ID');
+  if (!folderId) { folderId = DriveApp.createFolder('Repair Management System — Attachments').getId(); props.setProperty('UPLOAD_FOLDER_ID', folderId); }
+  const users = ss.getSheetByName(APP.sheets.users);
+  let admin = null;
+  if (users.getLastRow() < 2) {
+    const password = Utilities.getUuid().replace(/-/g,'').slice(0,14) + '!';
+    const salt = Utilities.getUuid();
+    appendObject_('users',{userId:Utilities.getUuid(),username:'admin',passwordHash:hashPassword_(password,salt),salt,fullName:'ผู้ดูแลระบบ',role:'Admin',department:'งานสารสนเทศ',branch:'',position:'ผู้ดูแลระบบ',active:true,createdAt:new Date()});
+    admin = { username: 'admin', password: password };
+  }
+  const result = { spreadsheetUrl: ss.getUrl(), uploadFolderUrl: 'https://drive.google.com/drive/folders/' + folderId, initialAdmin: admin,
+    message: admin ? 'บันทึกรหัสผ่านเริ่มต้นไว้ทันที ระบบจะแสดงอีกครั้งเมื่อยังไม่มีผู้ใช้' : 'สร้างโครงสร้างฐานข้อมูลเรียบร้อยแล้ว' };
+  // The Apps Script editor does not reliably display a function's return value; log setup links and the one-time credential.
+  console.log(JSON.stringify(result));
+  return result;
+}
+
+function getSpreadsheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('ยังไม่ได้ตั้งค่าฐานข้อมูล กรุณารัน setup_() จาก Apps Script Editor ก่อน');
+  return SpreadsheetApp.openById(id);
+}
+function sheet_(key) { return getSpreadsheet_().getSheetByName(APP.sheets[key]); }
+function migrateLegacyRepairStatuses_() {
+  const sh=sheet_('repairs'), values=sh.getDataRange().getValues();
+  if(values.length<2)return;
+  const statusCol=values[0].indexOf('status');if(statusCol<0)return;
+  for(let i=1;i<values.length;i++)if(['รอประเมิน','รออนุมัติ'].includes(String(values[i][statusCol])))sh.getRange(i+1,statusCol+1).setValue('รอรับงาน');
+}
+function rows_(key) {
+  const sh = sheet_(key), values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const headers = values.shift();
+  return values.map(row => Object.fromEntries(headers.map((h,i) => [h, row[i]])));
+}
+function appendObject_(key, obj) {
+  const sh = sheet_(key), headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  sh.appendRow(headers.map(h => obj[h] === undefined ? '' : obj[h]));
+  return sh.getLastRow();
+}
+function updateObject_(key, idField, id, patch) {
+  const sh = sheet_(key), values = sh.getDataRange().getValues(), headers = values[0], idCol = headers.indexOf(idField);
+  for (let i=1;i<values.length;i++) if (String(values[i][idCol]) === String(id)) {
+    Object.keys(patch).forEach(k => { const c=headers.indexOf(k); if (c >= 0) sh.getRange(i+1,c+1).setValue(patch[k]); }); return true;
+  }
+  return false;
+}
+function deleteObject_(key, idField, id) {
+  const sh=sheet_(key), values=sh.getDataRange().getValues(), col=values[0].indexOf(idField);
+  for(let i=1;i<values.length;i++) if(String(values[i][col])===String(id)){sh.deleteRow(i+1);return true;} return false;
+}
+function hashPassword_(password, salt) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + password, Utilities.Charset.UTF_8));
+}
+function publicUser_(u) { return { userId:u.userId, username:u.username, fullName:u.fullName, email:u.email||'', role:u.role, department:u.department, branch:u.branch||'', position:u.position }; }
+function jsonSafe_(value) { return JSON.parse(JSON.stringify(value, (_,v) => v instanceof Date ? v.toISOString() : v)); }
