@@ -6,13 +6,13 @@ function visibleRepairs_(user) {
   const repairs=rows_('repairs');
   return user.role==='User'?repairs.filter(r=>String(r.reporterId)===String(user.userId)):repairs;
 }
-function repairView_({filesJson,historyJson,...r}) { return {...r,files:parseJson_(filesJson,[]),history:parseJson_(historyJson,[])}; }
+function repairView_({filesJson,afterFilesJson,historyJson,...r}) { return {...r,files:parseJson_(filesJson,[]),afterFiles:parseJson_(afterFilesJson,[]),history:parseJson_(historyJson,[])}; }
 /** Sends open jobs and jobs closed in the last RECENT_DAYS; older ones load on demand through listRepairs. */
 function getAppData(token) {
   const user=requireUser_(token), categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE');
   const all=visibleRepairs_(user), cutoff=Date.now()-RECENT_DAYS*24*60*60*1000;
   const recent=all.filter(r=>!CLOSED_STATUSES.includes(r.status)||new Date(r.updatedAt).getTime()>=cutoff);
-  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null});
+  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null,staff:['Admin','Officer'].includes(user.role)?rows_('users').filter(u=>(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)).map(u=>({userId:u.userId,fullName:u.fullName,role:u.role,branch:u.branch||''})):[]});
 }
 /** Repairs created between from and to (yyyy-MM-dd, script timezone, inclusive); empty bounds are open. */
 function listRepairs(token,from,to) {
@@ -39,7 +39,7 @@ function sendRepairNotification_(recipients,eventType,repair) {
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){summary.missing++;return;}
     if(!unique.has(email.toLowerCase()))unique.set(email.toLowerCase(),email);
   });
-  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
+  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'},assigned:{subject:'มอบหมายงานซ่อม ',heading:'คุณได้รับมอบหมายงานซ่อม',intro:'เจ้าหน้าที่มอบหมายงานนี้ให้คุณดำเนินการ',button:'เปิดงานซ่อม'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
   const subject=copy.subject+repair.ticketNo;
   const escapeHtml=value=>String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const appUrl=ScriptApp.getService().getUrl(), urgency=String(repair.urgency||'ปกติ');
@@ -80,19 +80,13 @@ function getDashboard(token) {
   for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=Utilities.formatDate(d,Session.getScriptTimeZone(),'yyyy-MM');monthly.push({label:Utilities.formatDate(d,Session.getScriptTimeZone(),'MMM yy'),count:list.filter(r=>{const createdAt=new Date(r.createdAt);return !isNaN(createdAt.getTime())&&Utilities.formatDate(createdAt,Session.getScriptTimeZone(),'yyyy-MM')===key;}).length});}
   return {stats,categories,monthly};
 }
-function createRepair(token,data) {
-  const user=requireUser_(token,['User']);data=data||{};
-  const title=String(data.title||'').trim(), location=String(data.location||'').trim(), category=rows_('categories').find(c=>String(c.categoryId)===String(data.categoryId)&&(c.active===true||String(c.active)==='TRUE'));
-  if(!title||title.length>180)throw new Error('กรุณาระบุอาการ/ปัญหา (ไม่เกิน 180 ตัวอักษร)');
-  if(!location)throw new Error('กรุณาระบุสถานที่/ห้อง'); if(!category)throw new Error('กรุณาเลือกหมวดหมู่');
-  const urgency=String(data.urgency||'ปกติ');if(['ต่ำ','ปกติ','ด่วน'].indexOf(urgency)<0)throw new Error('ระดับความเร่งด่วนไม่ถูกต้อง');
-  const branch=String(data.branch||user.branch||'').trim();if(!branch||!branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาที่ถูกต้อง');
-  let asset=null;if(data.assetId){asset=rows_('assets').find(a=>String(a.assetId)===String(data.assetId));if(!asset||asset.assetStatus==='DISPOSED')throw new Error('ไม่พบอุปกรณ์ที่เลือก กรุณาเลือกจากรายการใหม่');}
-  if(data.files!==undefined&&data.files!==null&&!Array.isArray(data.files))throw new Error('ข้อมูลไฟล์แนบไม่ถูกต้อง');
-  const submittedFiles=data.files||[];
+/** Checks files the caller uploaded through startUpload: in the upload folder, uploaded by this user, an image. Returns the stored file records. */
+function validateUploadedFiles_(user,submitted) {
+  if(submitted!==undefined&&submitted!==null&&!Array.isArray(submitted))throw new Error('ข้อมูลไฟล์แนบไม่ถูกต้อง');
+  const submittedFiles=submitted||[];
   if(submittedFiles.length>10)throw new Error('แนบไฟล์ได้ไม่เกิน 10 ไฟล์ต่อรายการ');
   const folderId=PropertiesService.getScriptProperties().getProperty('UPLOAD_FOLDER_ID'),seenFiles=new Set();
-  const files=submittedFiles.map(f=>{
+  return submittedFiles.map(f=>{
     const fileId=String(f&&f.id||'').trim();
     if(!fileId||seenFiles.has(fileId))throw new Error('ข้อมูลไฟล์แนบไม่ถูกต้อง');
     seenFiles.add(fileId);
@@ -102,6 +96,16 @@ function createRepair(token,data) {
     if(!/^image\/(jpeg|png|gif|webp|heic)$/.test(String(file.mimeType||'')))throw new Error('ชนิดไฟล์แนบไม่รองรับ');
     return {id:file.id,name:file.name,mimeType:file.mimeType,url:'https://drive.google.com/open?id='+encodeURIComponent(file.id)};
   });
+}
+function createRepair(token,data) {
+  const user=requireUser_(token,['User']);data=data||{};
+  const title=String(data.title||'').trim(), location=String(data.location||'').trim(), category=rows_('categories').find(c=>String(c.categoryId)===String(data.categoryId)&&(c.active===true||String(c.active)==='TRUE'));
+  if(!title||title.length>180)throw new Error('กรุณาระบุอาการ/ปัญหา (ไม่เกิน 180 ตัวอักษร)');
+  if(!location)throw new Error('กรุณาระบุสถานที่/ห้อง'); if(!category)throw new Error('กรุณาเลือกหมวดหมู่');
+  const urgency=String(data.urgency||'ปกติ');if(['ต่ำ','ปกติ','ด่วน'].indexOf(urgency)<0)throw new Error('ระดับความเร่งด่วนไม่ถูกต้อง');
+  const branch=String(data.branch||user.branch||'').trim();if(!branch||!branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาที่ถูกต้อง');
+  let asset=null;if(data.assetId){asset=rows_('assets').find(a=>String(a.assetId)===String(data.assetId));if(!asset||asset.assetStatus==='DISPOSED')throw new Error('ไม่พบอุปกรณ์ที่เลือก กรุณาเลือกจากรายการใหม่');}
+  const files=validateUploadedFiles_(user,data.files);
   const repair=withScriptLock_(()=>insertRepair_({reporterId:user.userId,reporterName:user.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,filesJson:JSON.stringify(files),assetId:asset?asset.assetId:'',assetLabel:asset?assetLabel_(asset):''},'สร้างรายการแจ้งซ่อม'));
   return {repairId:repair.repairId,ticketNo:repair.ticketNo,notifications:notifySafely_(()=>notifyNewRepair_(repair))};
 }
@@ -117,24 +121,33 @@ function insertRepair_(fields,historyNote) {
 }
 function updateRepairStatus(token,repairId,action,data) {
   const user=requireUser_(token,['Admin','Officer','Technician','Director']);data=data||{};
-  const transitions={accept:{from:['รอรับงาน','รอประเมิน','รออนุมัติ'],to:'กำลังซ่อม',roles:['Admin','Officer','Technician']},complete:{from:['กำลังซ่อม'],to:'เสร็จสิ้น',roles:['Admin','Officer','Technician']},cancel:{from:['รอรับงาน','รอประเมิน','รออนุมัติ'],to:'ยกเลิก',roles:['Admin','Officer']}};
+  const transitions={accept:{from:['รอรับงาน','รอประเมิน','รออนุมัติ'],to:'กำลังซ่อม',roles:['Admin','Officer','Technician']},complete:{from:['กำลังซ่อม'],to:'เสร็จสิ้น',roles:['Admin','Officer','Technician']},cancel:{from:['รอรับงาน','รอประเมิน','รออนุมัติ'],to:'ยกเลิก',roles:['Admin','Officer']},assign:{from:['รอรับงาน','รอประเมิน','รออนุมัติ','กำลังซ่อม'],to:'กำลังซ่อม',roles:['Admin','Officer']}};
   const tr=transitions[action];if(!tr||tr.roles.indexOf(user.role)<0)throw new Error('คุณไม่มีสิทธิ์เปลี่ยนสถานะนี้');
-  const lock=LockService.getScriptLock();lock.waitLock(10000);let changedRepair=null;
+  const assignee=action==='assign'?rows_('users').find(u=>String(u.userId)===String(data.assigneeId)&&(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)):null;
+  if(action==='assign'&&!assignee)throw new Error('กรุณาเลือกผู้รับผิดชอบที่เป็นเจ้าหน้าที่หรือช่าง');
+  const afterFiles=action==='complete'?validateUploadedFiles_(user,data.files):[];
+  const lock=LockService.getScriptLock();lock.waitLock(10000);let changedRepair=null,wasWaiting=false;
   try {
     const repair=freshRows_('repairs').find(r=>String(r.repairId)===String(repairId));
     if(!repair)throw new Error('ไม่พบรายการแจ้งซ่อม');
     if(tr.from.indexOf(repair.status)<0)throw new Error('สถานะรายการเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลใหม่');
     const patch={status:tr.to,updatedAt:new Date()}, note=String(data.note||'').trim();
     if(action==='cancel'&&!note)throw new Error('กรุณาระบุเหตุผลที่ยกเลิก');
+    wasWaiting=repair.status!=='กำลังซ่อม';
     if(action==='accept'){patch.assigneeId=user.userId;patch.assigneeName=user.fullName;}
+    if(action==='assign'){patch.assigneeId=assignee.userId;patch.assigneeName=assignee.fullName;}
+    if(afterFiles.length)patch.afterFilesJson=JSON.stringify(afterFiles);
     if(action==='complete'&&data.amount!==undefined&&data.amount!==''){const amount=Number(data.amount);if(!Number.isFinite(amount)||amount<0)throw new Error('ค่าใช้จ่ายไม่ถูกต้อง');patch.approvedAmount=amount;}
-    const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:tr.to,by:user.fullName,note:note||defaultActionNote_(action),amount:patch.approvedAmount});patch.historyJson=JSON.stringify(history);
+    const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:tr.to,by:user.fullName,note:note||(action==='assign'?'มอบหมายให้ '+assignee.fullName:defaultActionNote_(action)),amount:patch.approvedAmount});patch.historyJson=JSON.stringify(history);
     updateObject_('repairs','repairId',repairId,patch);
     changedRepair=Object.assign({},repair,patch,{staffNote:action==='cancel'?note:''});
     syncAssetStatus_(repair.assetId);
   } finally {lock.releaseLock();}
-  const reporterEvent={accept:'accepted',complete:'completed',cancel:'cancelled'}[action];
-  return reporterEvent?{notifications:notifySafely_(()=>notifyReporter_(reporterEvent,changedRepair))}:true;
+  // Reassigning a job already in progress changes nothing for the reporter, so only the first start notifies them.
+  const reporterEvent={accept:'accepted',complete:'completed',cancel:'cancelled',assign:wasWaiting?'accepted':''}[action];
+  const result={notifications:reporterEvent?notifySafely_(()=>notifyReporter_(reporterEvent,changedRepair)):null};
+  if(action==='assign'&&String(assignee.userId)!==String(user.userId))result.assigneeNotifications=notifySafely_(()=>sendRepairNotification_([assignee],'assigned',changedRepair));
+  return result;
 }
 function defaultActionNote_(a){return {accept:'ช่างรับงาน',complete:'ปิดงานซ่อม',cancel:'ยกเลิกรายการ'}[a]||'';}
 function cancelMyRepair(token,repairId) {

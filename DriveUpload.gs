@@ -1,6 +1,10 @@
+// Reporters attach photos when filing; staff attach after-repair photos when closing.
+const UPLOAD_ROLES = ['User','Admin','Officer','Technician'];
+/** Ids of every file a repair references, before- and after-repair, so previews and the orphan sweep see both. */
+function repairFileIds_(repair) { return parseJson_(repair.filesJson,[]).concat(parseJson_(repair.afterFilesJson,[])).map(f=>String(f.id)); }
 /** Drive resumable upload proxy. The browser sends bounded chunks through google.script.run. */
 function startUpload(token,meta) {
-  const user=requireUser_(token,['User']);meta=meta||{};
+  const user=requireUser_(token,UPLOAD_ROLES);meta=meta||{};
   const name=String(meta.name||'').replace(/[\\/:*?"<>|]/g,'_'), mime=String(meta.mimeType||'application/octet-stream'), size=Number(meta.size);
   if(!name||!Number.isFinite(size)||size<=0||size>100*1024*1024)throw new Error('ไฟล์ต้องมีขนาดไม่เกิน 100 MB');
   if(!/^image\/(jpeg|png|gif|webp|heic)$/.test(mime))throw new Error('รองรับไฟล์รูปภาพ JPG, PNG, GIF, WEBP หรือ HEIC เท่านั้น');
@@ -15,7 +19,7 @@ function startUpload(token,meta) {
   return {uploadId:key,chunkSize:1024*1024};
 }
 function uploadChunk(token,uploadId,index,totalChunks,base64Chunk) {
-  const user=requireUser_(token,['User']),cache=CacheService.getScriptCache(),raw=cache.get('upload:'+uploadId);if(!raw)throw new Error('เซสชันอัปโหลดหมดอายุ กรุณาเลือกไฟล์ใหม่');
+  const user=requireUser_(token,UPLOAD_ROLES),cache=CacheService.getScriptCache(),raw=cache.get('upload:'+uploadId);if(!raw)throw new Error('เซสชันอัปโหลดหมดอายุ กรุณาเลือกไฟล์ใหม่');
   const session=JSON.parse(raw);if(session.userId!==user.userId)throw new Error('เซสชันอัปโหลดไม่ถูกต้อง');
   const bytes=Utilities.base64Decode(base64Chunk), start=Number(index)*1024*1024, end=start+bytes.length-1;
   if(bytes.length===0||start>=session.size||end>=session.size)throw new Error('ข้อมูลไฟล์ไม่ถูกต้อง');
@@ -30,7 +34,7 @@ function uploadChunk(token,uploadId,index,totalChunks,base64Chunk) {
 function getRepairImage(token,repairId,fileId) {
   const user=requireUser_(token), repair=rows_('repairs').find(r=>String(r.repairId)===String(repairId));
   if(!repair||(user.role==='User'&&String(repair.reporterId)!==String(user.userId)))throw new Error('ไม่พบรายการแจ้งซ่อม');
-  if(!parseJson_(repair.filesJson,[]).some(f=>String(f.id)===String(fileId)))throw new Error('ไม่พบไฟล์แนบ');
+  if(!repairFileIds_(repair).includes(String(fileId)))throw new Error('ไม่พบไฟล์แนบ');
   const file=Drive.Files.get(fileId,{fields:'mimeType,size,thumbnailLink'}), toDataUrl=blob=>'data:'+(blob.getContentType()||'image/jpeg')+';base64,'+Utilities.base64Encode(blob.getBytes());
   // Drive thumbnails are JPEG/PNG, so HEIC uploads also get a browser-viewable preview.
   if(file.thumbnailLink){const res=UrlFetchApp.fetch(file.thumbnailLink.replace(/=s\d+$/,'=s1200'),{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});if(res.getResponseCode()===200)return toDataUrl(res.getBlob());}
@@ -44,7 +48,7 @@ function cleanupOrphanUploads(e) {
 }
 function trashOrphanUploads_(cutoff) {
   const folderId=PropertiesService.getScriptProperties().getProperty('UPLOAD_FOLDER_ID');if(!folderId)return 0;
-  const referenced=new Set();rows_('repairs').forEach(r=>parseJson_(r.filesJson,[]).forEach(f=>referenced.add(String(f.id))));
+  const referenced=new Set();rows_('repairs').forEach(r=>repairFileIds_(r).forEach(id=>referenced.add(id)));
   // Collect before trashing: trashing mid-listing changes the trashed=false result set and can skip files on later pages.
   const orphans=[];let pageToken;
   do{

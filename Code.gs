@@ -34,7 +34,7 @@ function setup_() {
   props.setProperty('SPREADSHEET_ID', ss.getId());
   const specs = [
     [APP.sheets.users, ['userId','username','passwordHash','salt','fullName','email','role','department','branch','position','active','createdAt']],
-    [APP.sheets.repairs, ['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt','assetId','assetLabel']],
+    [APP.sheets.repairs, ['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt','assetId','assetLabel','afterFilesJson']],
     [APP.sheets.categories, ['categoryId','name','color','icon','active','createdAt']],
     [APP.sheets.branches, ['branchId','name','active','createdAt']],
     [APP.sheets.sessions, ['tokenHash','userId','expiresAt']],
