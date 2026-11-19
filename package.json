@@ -1,0 +1,12 @@
+{
+  "name": "repair-desk",
+  "private": true,
+  "scripts": {
+    "check": "node tools/check-inline-scripts.js",
+    "push": "npm run check && clasp push --force",
+    "release": "npm run push && clasp deploy --deploymentId AKfycbxgM3y42jJ6O0P-pogUZl9Bk7c68klNEKIsIzfSPH_8jI6A8_4AztnimYAKsfgeKddH --description \"npm run release\""
+  },
+  "devDependencies": {
+    "@google/clasp": "2.4.2"
+  }
+}

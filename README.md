@@ -23,9 +23,27 @@
 6. เพื่ออนุญาตอีเมล ให้เปลี่ยนชื่อ `authorizeEmailNotifications_` เป็น `authorizeEmailNotifications` ชั่วคราว, บันทึก, เลือกฟังก์ชันนั้นแล้วกด **Run**, จากนั้นเปลี่ยนกลับเป็น `authorizeEmailNotifications_` และบันทึก. ตรวจชื่อก่อน Deploy เพื่อไม่ให้ฟังก์ชันติดตั้งถูกเรียกจากหน้าเว็บ.
 7. เลือก **Deploy → New deployment → Web app**. ใช้ **Execute as: Me** และกำหนดผู้เข้าถึงตามนโยบายองค์กร (เช่น เฉพาะผู้ใช้ใน Workspace). นำ URL `/exec` ไปใช้งาน.
 
-**ก่อนวางโค้ดลง Apps Script ให้รัน `node tools/check-inline-scripts.js` ทุกครั้ง** Apps Script แก้ข้อความใน `<script>` ก่อนส่งให้เบราว์เซอร์: ตัดทุกอย่างหลัง `/*` และตัดท้ายบรรทัดหลัง `//` แม้อยู่ในข้อความ เช่น `'https://...'` ทำให้หน้าเว็บค้างที่ "กำลังเชื่อมต่อระบบ..." โดยไม่มี error ให้เห็น. URL ที่สคริปต์ต้องใช้ให้ใส่เป็น `data-` attribute ใน `Index.html` (ดู `#libSources`) แทนการเขียนในสคริปต์
+**ก่อนส่งโค้ดขึ้น Apps Script ต้องผ่าน `node tools/check-inline-scripts.js` ทุกครั้ง** (`npm run release` รันให้เอง) Apps Script แก้ข้อความใน `<script>` ก่อนส่งให้เบราว์เซอร์: ตัดทุกอย่างหลัง `/*` และตัดท้ายบรรทัดหลัง `//` แม้อยู่ในข้อความ เช่น `'https://...'` ทำให้หน้าเว็บค้างที่ "กำลังเชื่อมต่อระบบ..." โดยไม่มี error ให้เห็น. URL ที่สคริปต์ต้องใช้ให้ใส่เป็น `data-` attribute ใน `Index.html` (ดู `#libSources`) แทนการเขียนในสคริปต์
 
 ถ้า `setup_()` ถูกเรียกซ้ำ ระบบจะใช้ Spreadsheet/Drive folder เดิมและไม่เขียนทับข้อมูลเดิม สามารถดู ID/URL จาก Script Properties (`SPREADSHEET_ID`, `UPLOAD_FOLDER_ID`). ชื่อฟังก์ชันลงท้าย `_` เพื่อไม่ให้หน้าเว็บเรียกใช้ผ่าน `google.script.run` ได้.
+
+## ส่งโค้ดขึ้นระบบด้วย clasp
+
+แทนการคัดลอกไฟล์ไปวางเอง ใช้ [clasp](https://github.com/google/clasp) ส่งไฟล์ทั้ง 10 ไฟล์ของแอปขึ้นโปรเจกต์ (`.claspignore` กันไม่ให้ README, tools และไฟล์อื่นขึ้นไป):
+
+1. ติดตั้ง Node.js แล้วรัน `npm install` ในโฟลเดอร์นี้
+2. เปิด Google Apps Script API ที่ https://script.google.com/home/usersettings
+3. รัน `npx clasp login` แล้วล็อกอินด้วยบัญชีเจ้าของสคริปต์
+4. ตรวจว่า `scriptId` ใน `.clasp.json` ตรงกับ Apps Script → Project Settings → Script ID
+5. รัน `npm run release` ซึ่งตรวจ inline script, `clasp push` แล้วอัปเดต deployment เดิม (URL `/exec` เดิม) เป็นเวอร์ชันใหม่ในคำสั่งเดียว ใช้ `npm run push` ถ้าต้องการส่งโค้ดโดยยังไม่ deploy
+
+ถ้าเปลี่ยน deployment ให้แก้ deployment ID ในสคริปต์ `release` ของ `package.json`
+
+## รหัสผ่านและการสำรองข้อมูล
+
+- ผู้ใช้ทุกบทบาทเปลี่ยนรหัสผ่านเองได้ที่เมนู **ข้อมูลของฉัน** โดยกรอกรหัสเดิมก่อน เมื่อเปลี่ยนแล้วอุปกรณ์อื่นที่ล็อกอินบัญชีนั้นไว้จะถูกออกจากระบบ
+- trigger `backupDatabase` (ประมาณ 02:00 ทุกวัน) คัดลอก Spreadsheet ไปไว้ในโฟลเดอร์ Drive "Repair Management System — Backups" เก็บล่าสุด 30 ชุด ชุดที่เก่ากว่านั้นย้ายไปถังขยะ (กู้คืนได้ใน 30 วัน) `setup_()` ติดตั้ง trigger นี้ ID โฟลเดอร์อยู่ใน Script Property `BACKUP_FOLDER_ID`. กู้คืนโดยเปิดไฟล์สำรองที่ต้องการแล้วตั้ง `SPREADSHEET_ID` เป็น ID ของไฟล์นั้น หรือคัดลอกแท็บที่ต้องการกลับ. ไฟล์สำรองมีแท็บ Users (แฮชรหัสผ่าน) จึงต้องไม่แชร์โฟลเดอร์นี้
+- ข้อความทุกช่องถูกบันทึกลงชีตเป็นข้อความเสมอ (`toCell_`) ข้อความที่ขึ้นต้นด้วย `=`, `+`, `-`, `@` จึงไม่กลายเป็นสูตร และ S/N ที่ขึ้นต้นด้วย 0 ไม่หายไป
 
 ## บทบาทและ workflow
 
