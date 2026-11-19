@@ -97,20 +97,18 @@ function createRepair(token,data) {
     if(!/^image\/(jpeg|png|gif|webp|heic)$/.test(String(file.mimeType||'')))throw new Error('ชนิดไฟล์แนบไม่รองรับ');
     return {id:file.id,name:file.name,mimeType:file.mimeType,url:'https://drive.google.com/open?id='+encodeURIComponent(file.id)};
   });
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
-  let created;
-  try {
-    const year=Number(Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy'))+543, counter=sheet_('counters'), values=counter.getDataRange().getValues();
-    let number=1,row=-1;for(let i=1;i<values.length;i++)if(Number(values[i][0])===year){number=Number(values[i][1])+1;row=i+1;break;}
-    if(row<0)counter.appendRow([year,number]);else counter.getRange(row,2).setValue(number);
-    const ticketNo='RE-'+String(year).slice(-2)+'/'+String(number).padStart(3,'0'), now=new Date(), id=Utilities.getUuid();
-    const repair={repairId:id,ticketNo,createdAt:now,updatedAt:now,reporterId:user.userId,reporterName:user.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,status:'รอรับงาน',estimate:'',approvedAmount:'',assigneeId:'',assigneeName:'',filesJson:JSON.stringify(files),historyJson:JSON.stringify([{at:now.toISOString(),status:'รอรับงาน',by:user.fullName,note:'สร้างรายการแจ้งซ่อม'}]),cancelledAt:'',assetId:asset?asset.assetId:'',assetLabel:asset?assetLabel_(asset):''};
-    appendObject_('repairs',repair);
-    created={repairId:id,ticketNo,repair};
-  } finally {lock.releaseLock();}
-  created.notifications=notifySafely_(()=>notifyNewRepair_(created.repair));
-  delete created.repair;
-  return created;
+  const repair=withScriptLock_(()=>insertRepair_({reporterId:user.userId,reporterName:user.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,filesJson:JSON.stringify(files),assetId:asset?asset.assetId:'',assetLabel:asset?assetLabel_(asset):''},'สร้างรายการแจ้งซ่อม'));
+  return {repairId:repair.repairId,ticketNo:repair.ticketNo,notifications:notifySafely_(()=>notifyNewRepair_(repair))};
+}
+/** Issues the next RE-yy/nnn number and appends a waiting repair. Call inside the script lock. */
+function insertRepair_(fields,historyNote) {
+  const year=Number(Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy'))+543, counter=sheet_('counters'), values=counter.getDataRange().getValues();
+  let number=1,row=-1;for(let i=1;i<values.length;i++)if(Number(values[i][0])===year){number=Number(values[i][1])+1;row=i+1;break;}
+  if(row<0)counter.appendRow([year,number]);else counter.getRange(row,2).setValue(number);
+  const now=new Date();
+  const repair=Object.assign({estimate:'',approvedAmount:'',assigneeId:'',assigneeName:'',filesJson:'[]',cancelledAt:'',assetId:'',assetLabel:'',details:'',urgency:'ปกติ'},fields,{repairId:Utilities.getUuid(),ticketNo:'RE-'+String(year).slice(-2)+'/'+String(number).padStart(3,'0'),createdAt:now,updatedAt:now,status:'รอรับงาน',historyJson:JSON.stringify([{at:now.toISOString(),status:'รอรับงาน',by:fields.reporterName,note:historyNote}])});
+  appendObject_('repairs',repair);
+  return repair;
 }
 function updateRepairStatus(token,repairId,action,data) {
   const user=requireUser_(token,['Admin','Officer','Technician','Director']);data=data||{};

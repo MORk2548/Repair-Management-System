@@ -43,7 +43,7 @@ function setup_() {
     [APP.sheets.assetTypes, ['typeId','name','active','createdAt']],
     [APP.sheets.checkTypes, ['checkTypeId','name','itemsJson','active','createdAt']],
     [APP.sheets.plans, ['planId','assetId','checkTypeId','assigneeId','unit','every','startDate','note','active','createdAt','updatedAt']],
-    [APP.sheets.inspections, ['inspectionId','planId','dueDate','assetId','checkTypeId','result','itemsJson','note','inspectedBy','inspectedAt','repairId']]
+    [APP.sheets.inspections, ['inspectionId','planId','dueDate','assetId','checkTypeId','result','itemsJson','note','inspectedBy','inspectedByName','inspectedAt','repairId','repairTicketNo']]
   ];
   specs.forEach(([name, headers]) => {
     let sh = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -63,7 +63,8 @@ function setup_() {
   if (cats.getLastRow() < 2) APP.initialCategories.forEach(c => cats.appendRow([Utilities.getUuid(), c[0], c[1], c[2], c[3], new Date()]));
   let folderId = props.getProperty('UPLOAD_FOLDER_ID');
   if (!folderId) { folderId = DriveApp.createFolder('Repair Management System — Attachments').getId(); props.setProperty('UPLOAD_FOLDER_ID', folderId); }
-  installUploadCleanupTrigger_();
+  installDailyTrigger_('cleanupOrphanUploads', 3);
+  installDailyTrigger_('notifyOverduePm', 7);
   const users = ss.getSheetByName(APP.sheets.users);
   let admin = null;
   if (users.getLastRow() < 2) {
@@ -108,6 +109,12 @@ function rows_(key) {
 /** Reread inside a lock: a cached read taken before the lock may predate another request's write. */
 function freshRows_(key) { markWritten_(key); return rows_(key); }
 function markWritten_(key) { delete rowsCache_[key]; }
+// Trigger handlers must be public; checking the id against this project's triggers keeps google.script.run callers out.
+function requireTrigger_(e) { if (!e || !e.triggerUid || !ScriptApp.getProjectTriggers().some(t => t.getUniqueId() === e.triggerUid)) throw new Error('ใช้ได้เฉพาะจาก trigger ของระบบ'); }
+function installDailyTrigger_(handler, hour) {
+  if (ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === handler)) return false;
+  ScriptApp.newTrigger(handler).timeBased().everyDays(1).atHour(hour).create(); return true;
+}
 function withScriptLock_(fn) { const lock = LockService.getScriptLock(); lock.waitLock(10000); try { return fn(); } finally { lock.releaseLock(); } }
 function appendObject_(key, obj) {
   const sh = sheet_(key), headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];

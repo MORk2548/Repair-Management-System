@@ -49,8 +49,34 @@
     return events;
   }
   function pmOccurrenceModal(o) {
-    const [bg, fg, label] = PM_COLORS[o.status];
-    openModal(`ตรวจเช็ค PM · ${esc(o.checkTypeName)}`, esc(o.assetLabel), `<div class="detail-grid"><div class="detail-field"><small>วันครบกำหนด</small><b>${dateFmt(o.dueDate)}</b></div><div class="detail-field"><small>สถานะ</small><b><span class="asset-badge" style="background:${bg};color:${fg}">${label}</span></b></div><div class="detail-field"><small>ผู้รับผิดชอบ</small><b>${esc(o.assigneeName || '—')}</b></div><div class="detail-field"><small>ทรัพย์สิน</small><b>${esc(o.assetLabel)}</b></div><div class="detail-field full"><small>รายการตรวจ</small><ul class="pm-checklist">${o.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div></div>`, '<button class="btn btn-secondary" data-action="modal-close">ปิด</button>');
+    const [bg, fg, label] = PM_COLORS[o.status], today = state.calData.today, ins = o.inspection;
+    const earliest = localIsoDate(new Date(new Date(today + 'T00:00:00').getTime() + 7 * 864e5)), canRecord = !ins && ['Admin', 'Officer', 'Technician'].includes(state.user.role) && o.dueDate <= earliest;
+    const head = `<div class="detail-grid"><div class="detail-field"><small>วันครบกำหนด</small><b>${dateFmt(o.dueDate)}</b></div><div class="detail-field"><small>สถานะ</small><b><span class="asset-badge" style="background:${bg};color:${fg}">${label}</span></b></div><div class="detail-field"><small>ผู้รับผิดชอบ</small><b>${esc(o.assigneeName || '—')}</b></div><div class="detail-field"><small>ทรัพย์สิน</small><b>${esc(o.assetLabel)}</b></div></div>`;
+    let body, footer = '<button class="btn btn-secondary" data-action="modal-close">ปิด</button>';
+    if (ins) {
+      body = head + `<div class="pm-result ${ins.result === 'PASS' ? 'pass' : 'fail'}"><b>${ins.result === 'PASS' ? 'ผ่านทุกข้อ' : 'ไม่ผ่าน'}</b><span>บันทึกโดย ${esc(ins.inspectedByName || '—')} · ${dateFmt(ins.inspectedAt, true)}</span></div><ul class="pm-checklist result">${ins.items.map(i => `<li class="${i.ok ? 'ok' : 'bad'}"><i class="fa-solid ${i.ok ? 'fa-check' : 'fa-xmark'}"></i>${esc(i.item)}</li>`).join('')}</ul>${ins.note ? `<div class="detail-field full"><small>หมายเหตุ</small><b>${esc(ins.note)}</b></div>` : ''}${ins.repairTicketNo ? `<div class="detail-field full"><small>ใบแจ้งซ่อมจากผลตรวจ</small><b>${findRepair(ins.repairId) ? `<button class="btn-link" id="pmOpenRepair">${esc(ins.repairTicketNo)}</button>` : esc(ins.repairTicketNo)}</b></div>` : ''}`;
+    } else if (canRecord) {
+      body = head + `<form id="inspectForm"><div class="form-field">ผลการตรวจ <small>เอาเครื่องหมายออกจากข้อที่ไม่ผ่าน</small></div><ul class="pm-checklist record">${o.items.map((item, i) => `<li><label><input type="checkbox" name="r${i}" checked> ${esc(item)}</label></li>`).join('')}</ul><label class="form-field">หมายเหตุ<textarea class="form-control" name="note" maxlength="500" placeholder="สิ่งที่พบหรือสิ่งที่ทำเพิ่ม"></textarea></label><div id="pmFailBox" class="pm-fail-box" hidden><label class="pm-check"><input type="checkbox" name="createRepair" checked> สร้างใบแจ้งซ่อมสำหรับข้อที่ไม่ผ่าน</label><div class="modal-grid" id="pmRepairFields"><label class="form-field">อาการ / ปัญหา <span class="required">*</span><input class="form-control" name="repairTitle" maxlength="180" value="${esc('PM ไม่ผ่าน: ' + o.checkTypeName)}"></label><label class="form-field">หมวดหมู่ <span class="required">*</span><select class="form-control" name="categoryId">${state.data.categories.map(c => `<option value="${esc(c.categoryId)}">${esc(c.name)}</option>`).join('')}</select></label></div></div></form>`;
+      footer += '<button class="btn btn-primary" id="inspectSave"><i class="fa-solid fa-clipboard-check"></i> บันทึกผลตรวจ</button>';
+    } else {
+      body = head + `<div class="detail-field full"><small>รายการตรวจ</small><ul class="pm-checklist">${o.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>${!ins && o.dueDate > earliest ? '<p class="muted">บันทึกผลได้ตั้งแต่ 7 วันก่อนวันครบกำหนด</p>' : ''}`;
+    }
+    openModal(`ตรวจเช็ค PM · ${esc(o.checkTypeName)}`, esc(o.assetLabel), body, footer, !!canRecord);
+    if ($('#pmOpenRepair')) $('#pmOpenRepair').addEventListener('click', () => viewRepair(ins.repairId));
+    if (!canRecord) return;
+    const form = $('#inspectForm'), results = () => o.items.map((_, i) => form.elements['r' + i].checked);
+    const sync = () => { const failing = results().some(ok => !ok); $('#pmFailBox').hidden = !failing; $('#pmRepairFields').hidden = !form.elements.createRepair.checked; form.elements.repairTitle.required = failing && form.elements.createRepair.checked; };
+    form.addEventListener('change', sync); sync();
+    $('#inspectSave').addEventListener('click', async () => {
+      if (!form.reportValidity()) return;
+      const r = results(), createRepair = r.some(ok => !ok) && form.elements.createRepair.checked;
+      showLoading(true, 'กำลังบันทึกผลตรวจ...');
+      try {
+        const saved = await gas('recordInspection', state.token, { planId: o.planId, dueDate: o.dueDate, results: r, note: form.elements.note.value, createRepair, repairTitle: form.elements.repairTitle.value, categoryId: form.elements.categoryId.value });
+        closeModal(); await refreshData(); renderPage();
+        alertToast(saved.result === 'PASS' ? 'success' : 'warning', saved.result === 'PASS' ? 'บันทึกผล: ผ่านทุกข้อ' : saved.ticketNo ? 'บันทึกผลแล้ว · เปิดใบแจ้งซ่อม ' + saved.ticketNo : 'บันทึกผล: ไม่ผ่าน');
+      } catch (e) { errorAlert(e); } finally { showLoading(false); }
+    });
   }
   async function openAssetFromCalendar(assetId) {
     if (!state.assets) { try { await loadAssets(); } catch (e) { errorAlert(e); return; } }

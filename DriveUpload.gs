@@ -39,8 +39,7 @@ function getRepairImage(token,repairId,fileId) {
 }
 /** Daily trigger handler: trashes uploads older than a day that no repair references (abandoned forms, failed submits). */
 function cleanupOrphanUploads(e) {
-  // Public so the time trigger can call it; the trigger id check keeps google.script.run callers out.
-  if(!e||!e.triggerUid||!ScriptApp.getProjectTriggers().some(t=>t.getUniqueId()===e.triggerUid))throw new Error('ใช้ได้เฉพาะจาก trigger ของระบบ');
+  requireTrigger_(e);
   return trashOrphanUploads_(new Date(Date.now()-24*60*60*1000));
 }
 function trashOrphanUploads_(cutoff) {
@@ -56,8 +55,4 @@ function trashOrphanUploads_(cutoff) {
   orphans.forEach(id=>Drive.Files.update({trashed:true},id));
   console.log('Trashed orphan uploads: '+orphans.length);
   return orphans.length;
-}
-function installUploadCleanupTrigger_() {
-  if(ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='cleanupOrphanUploads'))return false;
-  ScriptApp.newTrigger('cleanupOrphanUploads').timeBased().everyDays(1).atHour(3).create();return true;
 }

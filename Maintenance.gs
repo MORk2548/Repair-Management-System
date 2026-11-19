@@ -88,24 +88,85 @@ function savePlan(token, data) {
 }
 
 function optionalRows_(key) { return sheet_(key) ? rows_(key) : []; }
-const CALENDAR_MAX_DAYS = 100;
+const CALENDAR_MAX_DAYS = 100, PM_EARLY_DAYS = 7, PM_REMINDER_LOOKBACK_DAYS = 30;
+/** Every due date of active plans passing planFilter within [from, to], marked done (with its inspection), overdue, or upcoming. */
+function pmOccurrences_(from, to, planFilter) {
+  const today = scriptYmd_(new Date()), assets = new Map(optionalRows_('assets').map(a => [String(a.assetId), a]));
+  const users = new Map(rows_('users').map(u => [String(u.userId), u])), types = new Map(optionalRows_('checkTypes').map(t => [String(t.checkTypeId), t]));
+  const done = new Map(optionalRows_('inspections').map(i => [i.planId + '|' + scriptYmd_(i.dueDate), i]));
+  const out = [];
+  optionalRows_('plans').filter(p => isActive_(p) && planFilter(p)).forEach(p => {
+    const asset = assets.get(String(p.assetId)), type = types.get(String(p.checkTypeId)) || {}, assignee = users.get(String(p.assigneeId)) || {};
+    pmOccurrencesBetween_(scriptYmd_(p.startDate), p.unit, Number(p.every), from, to, 400).forEach(dueDate => {
+      const ins = done.get(p.planId + '|' + dueDate);
+      out.push({ planId: p.planId, dueDate, assetId: p.assetId, assetLabel: asset ? assetLabel_(asset) : p.assetId, checkTypeId: p.checkTypeId, checkTypeName: type.name || '', items: parseJson_(type.itemsJson, []), assigneeId: p.assigneeId, assigneeName: assignee.fullName || '', assigneeEmail: assignee.email || '',
+        status: ins ? 'done' : dueDate < today ? 'overdue' : 'upcoming',
+        inspection: ins ? { inspectionId: ins.inspectionId, result: ins.result, items: parseJson_(ins.itemsJson, []), note: ins.note, inspectedByName: ins.inspectedByName, inspectedAt: ins.inspectedAt, repairId: ins.repairId, repairTicketNo: ins.repairTicketNo } : null });
+    });
+  });
+  return out;
+}
 /** One round trip for the calendar: repairs reported in the range, PM due dates with done/overdue/upcoming, and warranty end dates. */
 function getCalendarData(token, from, to) {
   const user = requireUser_(token, PM_VIEW_ROLES);
   from = String(from || ''); to = String(to || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new Error('ช่วงวันที่ไม่ถูกต้อง');
   if ((ymdToUtc_(to) - ymdToUtc_(from)) / 864e5 > CALENDAR_MAX_DAYS) throw new Error('แสดงปฏิทินได้ครั้งละไม่เกิน ' + CALENDAR_MAX_DAYS + ' วัน');
-  const today = scriptYmd_(new Date()), assets = new Map(optionalRows_('assets').map(a => [String(a.assetId), a]));
-  const users = new Map(rows_('users').map(u => [String(u.userId), u])), types = new Map(optionalRows_('checkTypes').map(t => [String(t.checkTypeId), t]));
-  const done = new Map(optionalRows_('inspections').map(i => [i.planId + '|' + scriptYmd_(i.dueDate), i]));
-  const pm = [];
-  optionalRows_('plans').filter(p => isActive_(p) && (user.role !== 'Technician' || String(p.assigneeId) === String(user.userId))).forEach(p => {
-    const asset = assets.get(String(p.assetId)), type = types.get(String(p.checkTypeId)) || {};
-    pmOccurrencesBetween_(scriptYmd_(p.startDate), p.unit, Number(p.every), from, to, 400).forEach(dueDate => {
-      const inspection = done.get(p.planId + '|' + dueDate);
-      pm.push({ planId: p.planId, dueDate, assetId: p.assetId, assetLabel: asset ? assetLabel_(asset) : p.assetId, checkTypeId: p.checkTypeId, checkTypeName: type.name || '', items: parseJson_(type.itemsJson, []), assigneeId: p.assigneeId, assigneeName: (users.get(String(p.assigneeId)) || {}).fullName || '', status: inspection ? 'done' : dueDate < today ? 'overdue' : 'upcoming', inspectionId: inspection ? inspection.inspectionId : '', result: inspection ? inspection.result : '' });
-    });
+  const pm = pmOccurrences_(from, to, p => user.role !== 'Technician' || String(p.assigneeId) === String(user.userId)).slice(0, 2000).map(({ assigneeEmail, ...o }) => o);
+  const warranties = optionalRows_('assets').filter(a => a.warrantyExpire && a.assetStatus !== 'DISPOSED').map(a => ({ assetId: a.assetId, assetLabel: assetLabel_(a), date: scriptYmd_(a.warrantyExpire) })).filter(w => w.date >= from && w.date <= to);
+  return jsonSafe_({ repairs: listRepairs(token, from, to), pm, warranties, today: scriptYmd_(new Date()) });
+}
+
+/** Saves one PM result. A failed check can open a repair for the asset in the same lock, so the inspection always points at its repair. */
+function recordInspection(token, data) {
+  const user = requireUser_(token, ['Admin','Officer','Technician']); data = data || {};
+  const plan = rows_('plans').find(p => String(p.planId) === String(data.planId));
+  if (!plan) throw new Error('ไม่พบแผนบำรุงรักษา');
+  if (user.role === 'Technician' && String(plan.assigneeId) !== String(user.userId)) throw new Error('คุณไม่มีสิทธิ์บันทึกผลของแผนนี้');
+  const dueDate = String(data.dueDate || ''), today = scriptYmd_(new Date());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || pmOccurrencesBetween_(scriptYmd_(plan.startDate), plan.unit, Number(plan.every), dueDate, dueDate, 1)[0] !== dueDate) throw new Error('วันที่ไม่ตรงกับรอบของแผน');
+  if (dueDate > utcToYmd_(ymdToUtc_(today) + PM_EARLY_DAYS * 864e5)) throw new Error('บันทึกผลล่วงหน้าได้ไม่เกิน ' + PM_EARLY_DAYS + ' วัน');
+  const type = rows_('checkTypes').find(t => String(t.checkTypeId) === String(plan.checkTypeId)) || {}, items = parseJson_(type.itemsJson, []);
+  if (!Array.isArray(data.results) || data.results.length !== items.length) throw new Error('ผลการตรวจไม่ครบทุกข้อ');
+  const note = String(data.note || '').trim(); if (note.length > 500) throw new Error('หมายเหตุไม่เกิน 500 ตัวอักษร');
+  const checks = items.map((item, i) => ({ item, ok: data.results[i] === true })), result = checks.every(c => c.ok) ? 'PASS' : 'FAIL';
+  const asset = rows_('assets').find(a => String(a.assetId) === String(plan.assetId)) || { assetId: plan.assetId, assetName: plan.assetId };
+  let repairFields = null;
+  if (result === 'FAIL' && data.createRepair) {
+    const title = String(data.repairTitle || '').trim(), category = rows_('categories').find(c => String(c.categoryId) === String(data.categoryId) && isActive_(c));
+    if (!title || title.length > 180) throw new Error('กรุณาระบุอาการสำหรับใบแจ้งซ่อม (ไม่เกิน 180 ตัวอักษร)');
+    if (!category) throw new Error('กรุณาเลือกหมวดหมู่ของใบแจ้งซ่อม');
+    const failed = checks.filter(c => !c.ok).map(c => '- ' + c.item).join('\n');
+    repairFields = { reporterId: user.userId, reporterName: user.fullName, title, categoryId: category.categoryId, categoryName: category.name, branch: asset.branch || user.branch || '', location: asset.location || asset.hostName || '-', details: 'ผลตรวจ PM ' + (type.name || '') + ' รอบ ' + dueDate + ' ไม่ผ่าน:\n' + failed + (note ? '\nหมายเหตุ: ' + note : ''), assetId: asset.assetId, assetLabel: asset.assetType ? assetLabel_(asset) : String(asset.assetId) };
+  }
+  const saved = withScriptLock_(() => {
+    if (freshRows_('inspections').some(i => String(i.planId) === String(plan.planId) && scriptYmd_(i.dueDate) === dueDate)) throw new Error('รอบนี้บันทึกผลไปแล้ว');
+    const repair = repairFields ? insertRepair_(repairFields, 'สร้างจากผลตรวจ PM') : null, inspectionId = Utilities.getUuid();
+    appendObject_('inspections', { inspectionId, planId: plan.planId, dueDate: Utilities.parseDate(dueDate, Session.getScriptTimeZone(), 'yyyy-MM-dd'), assetId: plan.assetId, checkTypeId: plan.checkTypeId, result, itemsJson: JSON.stringify(checks), note, inspectedBy: user.userId, inspectedByName: user.fullName, inspectedAt: new Date(), repairId: repair ? repair.repairId : '', repairTicketNo: repair ? repair.ticketNo : '' });
+    return { inspectionId, result, repair };
   });
-  const warranties = [...assets.values()].filter(a => a.warrantyExpire && a.assetStatus !== 'DISPOSED').map(a => ({ assetId: a.assetId, assetLabel: assetLabel_(a), date: scriptYmd_(a.warrantyExpire) })).filter(w => w.date >= from && w.date <= to);
-  return jsonSafe_({ repairs: listRepairs(token, from, to), pm: pm.slice(0, 2000), warranties, today });
+  return { inspectionId: saved.inspectionId, result: saved.result, repairId: saved.repair ? saved.repair.repairId : '', ticketNo: saved.repair ? saved.repair.ticketNo : '', notifications: saved.repair ? notifySafely_(() => notifyNewRepair_(saved.repair)) : null };
+}
+
+/** Daily trigger handler: one email per assignee listing PM checks due today or overdue within the last 30 days. */
+function notifyOverduePm(e) { requireTrigger_(e); return sendPmReminders_(); }
+function sendPmReminders_() {
+  const today = scriptYmd_(new Date()), from = utcToYmd_(ymdToUtc_(today) - PM_REMINDER_LOOKBACK_DAYS * 864e5);
+  const byAssignee = new Map();
+  pmOccurrences_(from, today, () => true).filter(o => o.status !== 'done').forEach(o => { if (!byAssignee.has(o.assigneeId)) byAssignee.set(o.assigneeId, []); byAssignee.get(o.assigneeId).push(o); });
+  const escapeHtml = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let sent = 0, missing = 0;
+  byAssignee.forEach(list => {
+    const email = String(list[0].assigneeEmail || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { missing++; return; }
+    list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const rows = list.map(o => '<tr><td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;color:' + (o.status === 'overdue' ? '#B91C1C' : '#172554') + '">' + escapeHtml(o.dueDate) + (o.status === 'overdue' ? ' (เกินกำหนด)' : ' (วันนี้)') + '</td><td style="padding:8px 10px;border-bottom:1px solid #E2E8F0">' + escapeHtml(o.checkTypeName) + '</td><td style="padding:8px 10px;border-bottom:1px solid #E2E8F0">' + escapeHtml(o.assetLabel) + '</td></tr>').join('');
+    const appUrl = ScriptApp.getService().getUrl();
+    MailApp.sendEmail({ to: email, name: 'Repair Desk', subject: 'งานตรวจเช็ค PM ที่ต้องทำ ' + list.length + ' รายการ',
+      body: ['งานตรวจเช็ค PM ที่ครบกำหนดหรือเกินกำหนด', ...list.map(o => o.dueDate + ' ' + o.checkTypeName + ' ' + o.assetLabel + (o.status === 'overdue' ? ' (เกินกำหนด)' : '')), 'เปิดระบบ: ' + appUrl].join('\n'),
+      htmlBody: '<div style="font-family:Arial,Tahoma,sans-serif;color:#172554;max-width:620px"><h2 style="font-size:18px">งานตรวจเช็ค PM ที่ต้องทำ ' + list.length + ' รายการ</h2><table style="border-collapse:collapse;width:100%;font-size:13px">' + rows + '</table><p><a href="' + escapeHtml(appUrl) + '" style="display:inline-block;margin-top:14px;padding:10px 18px;background:#1E40AF;color:#fff;border-radius:8px;text-decoration:none">เปิดปฏิทินงาน</a></p></div>' });
+    sent++;
+  });
+  console.log('PM reminders sent: ' + sent + ', assignees without email: ' + missing);
+  return { sent, missing };
 }
