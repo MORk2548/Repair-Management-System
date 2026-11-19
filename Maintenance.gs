@@ -86,3 +86,26 @@ function savePlan(token, data) {
     return { planId };
   });
 }
+
+function optionalRows_(key) { return sheet_(key) ? rows_(key) : []; }
+const CALENDAR_MAX_DAYS = 100;
+/** One round trip for the calendar: repairs reported in the range, PM due dates with done/overdue/upcoming, and warranty end dates. */
+function getCalendarData(token, from, to) {
+  const user = requireUser_(token, PM_VIEW_ROLES);
+  from = String(from || ''); to = String(to || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new Error('ช่วงวันที่ไม่ถูกต้อง');
+  if ((ymdToUtc_(to) - ymdToUtc_(from)) / 864e5 > CALENDAR_MAX_DAYS) throw new Error('แสดงปฏิทินได้ครั้งละไม่เกิน ' + CALENDAR_MAX_DAYS + ' วัน');
+  const today = scriptYmd_(new Date()), assets = new Map(optionalRows_('assets').map(a => [String(a.assetId), a]));
+  const users = new Map(rows_('users').map(u => [String(u.userId), u])), types = new Map(optionalRows_('checkTypes').map(t => [String(t.checkTypeId), t]));
+  const done = new Map(optionalRows_('inspections').map(i => [i.planId + '|' + scriptYmd_(i.dueDate), i]));
+  const pm = [];
+  optionalRows_('plans').filter(p => isActive_(p) && (user.role !== 'Technician' || String(p.assigneeId) === String(user.userId))).forEach(p => {
+    const asset = assets.get(String(p.assetId)), type = types.get(String(p.checkTypeId)) || {};
+    pmOccurrencesBetween_(scriptYmd_(p.startDate), p.unit, Number(p.every), from, to, 400).forEach(dueDate => {
+      const inspection = done.get(p.planId + '|' + dueDate);
+      pm.push({ planId: p.planId, dueDate, assetId: p.assetId, assetLabel: asset ? assetLabel_(asset) : p.assetId, checkTypeId: p.checkTypeId, checkTypeName: type.name || '', items: parseJson_(type.itemsJson, []), assigneeId: p.assigneeId, assigneeName: (users.get(String(p.assigneeId)) || {}).fullName || '', status: inspection ? 'done' : dueDate < today ? 'overdue' : 'upcoming', inspectionId: inspection ? inspection.inspectionId : '', result: inspection ? inspection.result : '' });
+    });
+  });
+  const warranties = [...assets.values()].filter(a => a.warrantyExpire && a.assetStatus !== 'DISPOSED').map(a => ({ assetId: a.assetId, assetLabel: assetLabel_(a), date: scriptYmd_(a.warrantyExpire) })).filter(w => w.date >= from && w.date <= to);
+  return jsonSafe_({ repairs: listRepairs(token, from, to), pm: pm.slice(0, 2000), warranties, today });
+}

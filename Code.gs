@@ -2,7 +2,7 @@
 const APP = Object.freeze({
   name: 'Repair Desk',
   version: '1.0.0',
-  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters', assets: 'Assets', assetTypes: 'AssetTypes', checkTypes: 'CheckTypes', plans: 'MaintenancePlans' },
+  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters', assets: 'Assets', assetTypes: 'AssetTypes', checkTypes: 'CheckTypes', plans: 'MaintenancePlans', inspections: 'Inspections' },
   roles: ['Admin', 'User', 'Officer', 'Technician', 'Director'],
   statuses: ['รอรับงาน', 'กำลังซ่อม', 'เสร็จสิ้น', 'ยกเลิก'],
   initialCategories: [
@@ -42,7 +42,8 @@ function setup_() {
     [APP.sheets.assets, ['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']],
     [APP.sheets.assetTypes, ['typeId','name','active','createdAt']],
     [APP.sheets.checkTypes, ['checkTypeId','name','itemsJson','active','createdAt']],
-    [APP.sheets.plans, ['planId','assetId','checkTypeId','assigneeId','unit','every','startDate','note','active','createdAt','updatedAt']]
+    [APP.sheets.plans, ['planId','assetId','checkTypeId','assigneeId','unit','every','startDate','note','active','createdAt','updatedAt']],
+    [APP.sheets.inspections, ['inspectionId','planId','dueDate','assetId','checkTypeId','result','itemsJson','note','inspectedBy','inspectedAt','repairId']]
   ];
   specs.forEach(([name, headers]) => {
     let sh = ss.getSheetByName(name) || ss.insertSheet(name);
