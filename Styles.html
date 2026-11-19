@@ -1255,7 +1255,7 @@
     }
 
     .span-2 {
-        grid-column: span 2
+        grid-column: 1 / -1
     }
 
     .form-control[type=color] {
@@ -1358,7 +1358,7 @@
     }
 
     .detail-field.full {
-        grid-column: span 2
+        grid-column: 1 / -1
     }
 
     .timeline {
@@ -1495,10 +1495,6 @@
     }
 
     @media(max-width:1200px) {
-        .stats-grid {
-            grid-template-columns: repeat(3, minmax(0, 1fr))
-        }
-
         .dashboard-grid {
             grid-template-columns: 1fr 1.35fr
         }
@@ -1787,10 +1783,6 @@
             gap: 0
         }
 
-        .span-2 {
-            grid-column: span 1
-        }
-
         .today-chip {
             display: none
         }
@@ -1810,6 +1802,12 @@
 
         .side-brand {
             padding-bottom: 18px
+        }
+    }
+
+    @media(max-width:400px) {
+        .detail-grid {
+            grid-template-columns: 1fr
         }
     }
 
@@ -1894,6 +1892,8 @@
     .cal-panel .fc .fc-toolbar-title { font-size: 18px; font-weight: 600 }
     .cal-panel .fc-event { cursor: pointer; font-size: 11px; padding: 1px 3px }
     .cal-panel .fc-daygrid-event { white-space: normal }
+    .cal-panel .fc-event-time { flex-shrink: 0; overflow: visible; white-space: nowrap }
+    .cal-panel .fc-daygrid-event .fc-event-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
     .cal-panel .fc-col-header-cell-cushion, .cal-panel .fc-daygrid-day-number { color: var(--ink); text-decoration: none }
     .cal-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px }
     .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--muted) }
