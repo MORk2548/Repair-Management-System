@@ -37,3 +37,27 @@ function getRepairImage(token,repairId,fileId) {
   if(file.mimeType!=='image/heic'&&Number(file.size)<=5*1024*1024)return toDataUrl(DriveApp.getFileById(fileId).getBlob());
   return null;
 }
+/** Daily trigger handler: trashes uploads older than a day that no repair references (abandoned forms, failed submits). */
+function cleanupOrphanUploads(e) {
+  // Public so the time trigger can call it; the trigger id check keeps google.script.run callers out.
+  if(!e||!e.triggerUid||!ScriptApp.getProjectTriggers().some(t=>t.getUniqueId()===e.triggerUid))throw new Error('ใช้ได้เฉพาะจาก trigger ของระบบ');
+  return trashOrphanUploads_(new Date(Date.now()-24*60*60*1000));
+}
+function trashOrphanUploads_(cutoff) {
+  const folderId=PropertiesService.getScriptProperties().getProperty('UPLOAD_FOLDER_ID');if(!folderId)return 0;
+  const referenced=new Set();rows_('repairs').forEach(r=>parseJson_(r.filesJson,[]).forEach(f=>referenced.add(String(f.id))));
+  // Collect before trashing: trashing mid-listing changes the trashed=false result set and can skip files on later pages.
+  const orphans=[];let pageToken;
+  do{
+    const page=Drive.Files.list({q:"'"+folderId+"' in parents and trashed=false and createdTime < '"+cutoff.toISOString()+"'",fields:'nextPageToken,files(id)',pageSize:1000,pageToken});
+    (page.files||[]).forEach(f=>{if(!referenced.has(String(f.id)))orphans.push(f.id);});
+    pageToken=page.nextPageToken;
+  }while(pageToken);
+  orphans.forEach(id=>Drive.Files.update({trashed:true},id));
+  console.log('Trashed orphan uploads: '+orphans.length);
+  return orphans.length;
+}
+function installUploadCleanupTrigger_() {
+  if(ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='cleanupOrphanUploads'))return false;
+  ScriptApp.newTrigger('cleanupOrphanUploads').timeBased().everyDays(1).atHour(3).create();return true;
+}

@@ -54,6 +54,7 @@ function setup_() {
   if (cats.getLastRow() < 2) APP.initialCategories.forEach(c => cats.appendRow([Utilities.getUuid(), c[0], c[1], c[2], c[3], new Date()]));
   let folderId = props.getProperty('UPLOAD_FOLDER_ID');
   if (!folderId) { folderId = DriveApp.createFolder('Repair Management System — Attachments').getId(); props.setProperty('UPLOAD_FOLDER_ID', folderId); }
+  installUploadCleanupTrigger_();
   const users = ss.getSheetByName(APP.sheets.users);
   let admin = null;
   if (users.getLastRow() < 2) {
