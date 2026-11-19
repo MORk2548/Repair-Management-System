@@ -1905,4 +1905,20 @@
         .cal-panel .fc .fc-toolbar { flex-wrap: wrap; gap: 8px }
         .cal-panel .fc .fc-toolbar-title { font-size: 15px }
     }
+
+    .asset-row { cursor: pointer }
+    .asset-badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 500; white-space: nowrap; margin: 1px 0 }
+    .asset-badge.green { background: #dcfce7; color: #15803d }
+    .asset-badge.amber { background: #fef3c7; color: #b45309 }
+    .asset-badge.red { background: #fee2e2; color: #b91c1c }
+    .asset-badge.gray { background: #f1f5f9; color: #64748b }
+    .data-table td.mono { font-family: var(--mono); font-size: 11px }
+    .import-skips { text-align: left; font-size: 13px }
+    .import-skips ul { max-height: 220px; overflow: auto; margin: 8px 0 0; padding-left: 18px; color: #64748b }
+
+    @media(max-width:700px) {
+        .page-heading { flex-wrap: wrap }
+        .page-heading > div:first-child { flex: 1 1 220px }
+        .heading-actions { flex-wrap: wrap }
+    }
 </style>

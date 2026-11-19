@@ -2,7 +2,7 @@
 const APP = Object.freeze({
   name: 'Repair Desk',
   version: '1.0.0',
-  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters' },
+  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters', assets: 'Assets', assetTypes: 'AssetTypes' },
   roles: ['Admin', 'User', 'Officer', 'Technician', 'Director'],
   statuses: ['รอรับงาน', 'กำลังซ่อม', 'เสร็จสิ้น', 'ยกเลิก'],
   initialCategories: [
@@ -38,7 +38,9 @@ function setup_() {
     [APP.sheets.categories, ['categoryId','name','color','icon','active','createdAt']],
     [APP.sheets.branches, ['branchId','name','active','createdAt']],
     [APP.sheets.sessions, ['tokenHash','userId','expiresAt']],
-    [APP.sheets.counters, ['year','lastNumber']]
+    [APP.sheets.counters, ['year','lastNumber']],
+    [APP.sheets.assets, ['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']],
+    [APP.sheets.assetTypes, ['typeId','name','active','createdAt']]
   ];
   specs.forEach(([name, headers]) => {
     let sh = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -51,6 +53,8 @@ function setup_() {
   });
   migrateLegacyRepairStatuses_();
   const cats = ss.getSheetByName(APP.sheets.categories);
+  const types = ss.getSheetByName(APP.sheets.assetTypes);
+  if (types.getLastRow() < 2) ASSET_INITIAL_TYPES.forEach(name => types.appendRow([Utilities.getUuid(), name, true, new Date()]));
   if (cats.getLastRow() < 2) APP.initialCategories.forEach(c => cats.appendRow([Utilities.getUuid(), c[0], c[1], c[2], c[3], new Date()]));
   let folderId = props.getProperty('UPLOAD_FOLDER_ID');
   if (!folderId) { folderId = DriveApp.createFolder('Repair Management System — Attachments').getId(); props.setProperty('UPLOAD_FOLDER_ID', folderId); }
@@ -89,7 +93,9 @@ function migrateLegacyRepairStatuses_() {
 }
 function rows_(key) {
   if (!rowsCache_[key]) {
-    const values = sheet_(key).getDataRange().getValues(), headers = values.shift() || [];
+    const sh = sheet_(key);
+    if (!sh) throw new Error('ไม่พบแท็บ ' + APP.sheets[key] + ' กรุณารัน setup_() อีกครั้ง');
+    const values = sh.getDataRange().getValues(), headers = values.shift() || [];
     rowsCache_[key] = values.map(row => Object.fromEntries(headers.map((h,i) => [h, row[i]])));
   }
   return rowsCache_[key].map(o => Object.assign({}, o));
@@ -97,6 +103,7 @@ function rows_(key) {
 /** Reread inside a lock: a cached read taken before the lock may predate another request's write. */
 function freshRows_(key) { markWritten_(key); return rows_(key); }
 function markWritten_(key) { delete rowsCache_[key]; }
+function withScriptLock_(fn) { const lock = LockService.getScriptLock(); lock.waitLock(10000); try { return fn(); } finally { lock.releaseLock(); } }
 function appendObject_(key, obj) {
   const sh = sheet_(key), headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   sh.appendRow(headers.map(h => obj[h] === undefined ? '' : obj[h]));

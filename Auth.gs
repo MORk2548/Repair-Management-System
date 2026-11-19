@@ -5,13 +5,9 @@ function login(username, password, rememberMe) {
   const user=rows_('users').find(u=>String(u.username).toLowerCase()===username && (u.active===true || String(u.active)==='TRUE'));
   if(!user || hashPassword_(password,String(user.salt))!==String(user.passwordHash)) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
   const token=Utilities.getUuid()+Utilities.getUuid(), expires=new Date(Date.now()+(rememberMe?30*24:12)*60*60*1000);
-  withSessionsLock_(()=>{pruneExpiredSessions_();appendObject_('sessions',{tokenHash:hashPassword_(token,'session'),userId:user.userId,expiresAt:expires});});
+  // Login and logout both rewrite Sessions; without one lock a logout could delete a row that a prune just shifted.
+  withScriptLock_(()=>{pruneExpiredSessions_();appendObject_('sessions',{tokenHash:hashPassword_(token,'session'),userId:user.userId,expiresAt:expires});});
   return {token, user:publicUser_(user)};
-}
-// Login and logout both rewrite Sessions; without one lock a logout could delete a row that a prune just shifted.
-function withSessionsLock_(fn) {
-  const lock=LockService.getScriptLock();lock.waitLock(10000);
-  try{return fn();}finally{lock.releaseLock();}
 }
 function pruneExpiredSessions_() {
   const sh=sheet_('sessions'), values=sh.getDataRange().getValues();
@@ -34,7 +30,7 @@ function getSession(token) {
 function logout(token) {
   if(!token)return true;
   const hash=hashPassword_(String(token),'session');
-  withSessionsLock_(()=>{const sh=sheet_('sessions'), data=sh.getDataRange().getValues();for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);markWritten_('sessions');});
+  withScriptLock_(()=>{const sh=sheet_('sessions'), data=sh.getDataRange().getValues();for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);markWritten_('sessions');});
   return true;
 }
 function requireUser_(token, roles) {
