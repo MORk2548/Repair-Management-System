@@ -2,8 +2,10 @@
   "name": "repair-desk",
   "private": true,
   "scripts": {
+    "test": "node tests/run-all.js",
     "check": "node tools/check-inline-scripts.js",
-    "push": "npm run check && clasp push --force",
+    "preview": "node tests/ui/build-preview.js",
+    "push": "npm test && npm run check && clasp push --force",
     "release": "npm run push && clasp deploy --deploymentId AKfycbxgM3y42jJ6O0P-pogUZl9Bk7c68klNEKIsIzfSPH_8jI6A8_4AztnimYAKsfgeKddH --description \"npm run release\""
   },
   "devDependencies": {
