@@ -157,10 +157,11 @@ function sendPmReminders_() {
   const byAssignee = new Map();
   pmOccurrences_(from, today, () => true).filter(o => o.status !== 'done').forEach(o => { if (!byAssignee.has(o.assigneeId)) byAssignee.set(o.assigneeId, []); byAssignee.get(o.assigneeId).push(o); });
   const escapeHtml = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let sent = 0, missing = 0;
+  let sent = 0, missing = 0, skipped = 0;
   byAssignee.forEach(list => {
     const email = String(list[0].assigneeEmail || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { missing++; return; }
+    if (MailApp.getRemainingDailyQuota() < 1) { skipped++; return; }
     list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     const rows = list.map(o => '<tr><td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;color:' + (o.status === 'overdue' ? '#B91C1C' : '#172554') + '">' + escapeHtml(o.dueDate) + (o.status === 'overdue' ? ' (เกินกำหนด)' : ' (วันนี้)') + '</td><td style="padding:8px 10px;border-bottom:1px solid #E2E8F0">' + escapeHtml(o.checkTypeName) + '</td><td style="padding:8px 10px;border-bottom:1px solid #E2E8F0">' + escapeHtml(o.assetLabel) + '</td></tr>').join('');
     const appUrl = ScriptApp.getService().getUrl();
@@ -169,8 +170,8 @@ function sendPmReminders_() {
       htmlBody: '<div style="font-family:Arial,Tahoma,sans-serif;color:#172554;max-width:620px"><h2 style="font-size:18px">งานตรวจเช็ค PM ที่ต้องทำ ' + list.length + ' รายการ</h2><table style="border-collapse:collapse;width:100%;font-size:13px">' + rows + '</table><p><a href="' + escapeHtml(appUrl) + '" style="display:inline-block;margin-top:14px;padding:10px 18px;background:#1E40AF;color:#fff;border-radius:8px;text-decoration:none">เปิดปฏิทินงาน</a></p></div>' });
     sent++;
   });
-  console.log('PM reminders sent: ' + sent + ', assignees without email: ' + missing);
-  return { sent, missing };
+  console.log('PM reminders sent: ' + sent + ', assignees without email: ' + missing + ', skipped for quota: ' + skipped);
+  return { sent, missing, skipped };
 }
 
 const PM_REPORT_ROLES = ['Admin','Officer','Director'], PM_REPORT_MAX_DAYS = 366;

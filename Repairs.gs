@@ -1,5 +1,7 @@
 /** Repair workflows, role-filtered read models, dashboard and category administration. */
 const RECENT_DAYS=90, CLOSED_STATUSES=['เสร็จสิ้น','ยกเลิก'];
+// The quota banner is a hint; a quota lookup failure must not stop the app from loading.
+function mailQuotaOrNull_() { try { return MailApp.getRemainingDailyQuota(); } catch (e) { return null; } }
 function visibleRepairs_(user) {
   const repairs=rows_('repairs');
   return user.role==='User'?repairs.filter(r=>String(r.reporterId)===String(user.userId)):repairs;
@@ -10,7 +12,7 @@ function getAppData(token) {
   const user=requireUser_(token), categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE');
   const all=visibleRepairs_(user), cutoff=Date.now()-RECENT_DAYS*24*60*60*1000;
   const recent=all.filter(r=>!CLOSED_STATUSES.includes(r.status)||new Date(r.updatedAt).getTime()>=cutoff);
-  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[]});
+  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null});
 }
 /** Repairs created between from and to (yyyy-MM-dd, script timezone, inclusive); empty bounds are open. */
 function listRepairs(token,from,to) {
@@ -49,13 +51,16 @@ function sendRepairNotification_(recipients,eventType,repair) {
   const body=[heading,'เลขที่: '+repair.ticketNo,...fields.filter(([,value])=>value).map(([label,value])=>label+': '+value),'ความเร่งด่วน: '+urgency,'สถานะ: '+repair.status,'เปิดระบบ: '+appUrl].join('\n');
   const htmlBody='<!doctype html><html><body style="margin:0;padding:24px 12px;background:#F3F4F6;font-family:Arial,Tahoma,sans-serif;color:#172554"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden"><tr><td style="padding:22px 28px;background:#1E3A8A;color:#FFFFFF"><div style="font-size:12px;letter-spacing:1.5px;font-weight:700;color:#BFDBFE">REPAIR DESK</div><div style="margin-top:8px;font-size:22px;line-height:1.35;font-weight:700">'+heading+'</div></td></tr><tr><td style="padding:26px 28px 12px"><p style="margin:0 0 18px;color:#475569;font-size:14px;line-height:1.7">'+intro+'</p><div style="padding:16px 18px;background:#EFF6FF;border:1px solid #DBEAFE;border-radius:12px"><div style="font-size:12px;color:#64748B">เลขที่ใบแจ้งซ่อม</div><div style="margin-top:4px;font-size:25px;line-height:1.3;font-weight:700;color:#1E40AF">'+escapeHtml(repair.ticketNo)+'</div></div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px;border-collapse:collapse">'+detailRows+'<tr><td style="padding:11px 0;color:#64748B;font-size:13px;vertical-align:top">ความเร่งด่วน</td><td style="padding:8px 0;border-bottom:1px solid #E2E8F0"><span style="display:inline-block;padding:5px 10px;border-radius:999px;background:'+urgencyColor.bg+';color:'+urgencyColor.fg+';font-size:12px;font-weight:700">'+escapeHtml(urgency)+'</span></td></tr><tr><td style="padding:11px 0;color:#64748B;font-size:13px;vertical-align:top">สถานะ</td><td style="padding:11px 0;color:#172554;font-size:14px;font-weight:700">'+escapeHtml(repair.status)+'</td></tr></table><div style="padding:18px 0 24px"><a href="'+escapeHtml(appUrl)+'" style="display:inline-block;padding:12px 20px;background:#1E40AF;border-radius:9px;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:700">'+copy.button+'</a></div></td></tr><tr><td style="padding:16px 28px;background:#F8FAFC;border-top:1px solid #E2E8F0;color:#64748B;font-size:12px;line-height:1.6">อีเมลนี้ส่งอัตโนมัติจากระบบแจ้งซ่อม Repair Desk<br>หากปุ่มเปิดระบบไม่ทำงาน ให้ใช้ลิงก์นี้: <a href="'+escapeHtml(appUrl)+'" style="color:#1D4ED8">เปิดระบบแจ้งซ่อม</a></td></tr></table></body></html>';
   unique.forEach(email=>{
+    if(MailApp.getRemainingDailyQuota()<1){summary.failed++;summary.quotaExhausted=true;return;}
     try{MailApp.sendEmail({to:email,subject,body,htmlBody,name:'Repair Desk'});summary.sent++;}
     catch(error){summary.failed++;console.error('Repair email notification failed for '+eventType+': '+error.message);}
   });
   return summary;
 }
+/** New jobs go to staff of the job's branch plus staff with no branch (the central team), not every staff member: each recipient counts against the daily MailApp quota. */
 function notifyNewRepair_(repair) {
-  const recipients=rows_('users').filter(user=>(user.active===true||String(user.active)==='TRUE')&&['Admin','Officer','Technician'].includes(user.role));
+  const branch=String(repair.branch||'').trim();
+  const recipients=rows_('users').filter(user=>(user.active===true||String(user.active)==='TRUE')&&['Admin','Officer','Technician'].includes(user.role)&&(!String(user.branch||'').trim()||String(user.branch).trim()===branch));
   return sendRepairNotification_(recipients,'new',repair);
 }
 function notifyReporter_(eventType,repair) {
