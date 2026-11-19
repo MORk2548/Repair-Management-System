@@ -37,13 +37,13 @@ function sendRepairNotification_(recipients,eventType,repair) {
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){summary.missing++;return;}
     if(!unique.has(email.toLowerCase()))unique.set(email.toLowerCase(),email);
   });
-  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'}}[eventType];
+  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
   const subject=copy.subject+repair.ticketNo;
   const escapeHtml=value=>String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const appUrl=ScriptApp.getService().getUrl(), urgency=String(repair.urgency||'ปกติ');
   const urgencyColors={ด่วน:{bg:'#FEE2E2',fg:'#B91C1C'},ปกติ:{bg:'#DBEAFE',fg:'#1D4ED8'},ต่ำ:{bg:'#DCFCE7',fg:'#15803D'}};
   const urgencyColor=urgencyColors[urgency]||urgencyColors.ปกติ;
-  const fields=[['อาการ / ปัญหา',repair.title],['อุปกรณ์',repair.assetLabel],['สาขา',repair.branch],['สถานที่',repair.location],['ผู้แจ้ง',repair.reporterName],['ช่างผู้รับงาน',repair.assigneeName]];
+  const fields=[['อาการ / ปัญหา',repair.title],['อุปกรณ์',repair.assetLabel],['สาขา',repair.branch],['สถานที่',repair.location],['ผู้แจ้ง',repair.reporterName],['ช่างผู้รับงาน',repair.assigneeName],['หมายเหตุจากเจ้าหน้าที่',repair.staffNote]];
   const detailRows=fields.filter(([,value])=>value).map(([label,value])=>'<tr><td style="padding:11px 0;color:#64748B;font-size:13px;vertical-align:top;width:122px">'+escapeHtml(label)+'</td><td style="padding:11px 0;color:#172554;font-size:14px;font-weight:600;border-bottom:1px solid #E2E8F0">'+escapeHtml(value)+'</td></tr>').join('');
   const heading=copy.heading, intro=copy.intro;
   const body=[heading,'เลขที่: '+repair.ticketNo,...fields.filter(([,value])=>value).map(([label,value])=>label+': '+value),'ความเร่งด่วน: '+urgency,'สถานะ: '+repair.status,'เปิดระบบ: '+appUrl].join('\n');
@@ -120,14 +120,15 @@ function updateRepairStatus(token,repairId,action,data) {
     if(!repair)throw new Error('ไม่พบรายการแจ้งซ่อม');
     if(tr.from.indexOf(repair.status)<0)throw new Error('สถานะรายการเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลใหม่');
     const patch={status:tr.to,updatedAt:new Date()}, note=String(data.note||'').trim();
+    if(action==='cancel'&&!note)throw new Error('กรุณาระบุเหตุผลที่ยกเลิก');
     if(action==='accept'){patch.assigneeId=user.userId;patch.assigneeName=user.fullName;}
     if(action==='complete'&&data.amount!==undefined&&data.amount!==''){const amount=Number(data.amount);if(!Number.isFinite(amount)||amount<0)throw new Error('ค่าใช้จ่ายไม่ถูกต้อง');patch.approvedAmount=amount;}
-    const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:tr.to,by:user.fullName,note:note||defaultActionNote_(action),amount:patch.estimate!==undefined?patch.estimate:patch.approvedAmount});patch.historyJson=JSON.stringify(history);
+    const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:tr.to,by:user.fullName,note:note||defaultActionNote_(action),amount:patch.approvedAmount});patch.historyJson=JSON.stringify(history);
     updateObject_('repairs','repairId',repairId,patch);
-    changedRepair=Object.assign({},repair,patch);
+    changedRepair=Object.assign({},repair,patch,{staffNote:action==='cancel'?note:''});
     syncAssetStatus_(repair.assetId);
   } finally {lock.releaseLock();}
-  const reporterEvent={accept:'accepted',complete:'completed'}[action];
+  const reporterEvent={accept:'accepted',complete:'completed',cancel:'cancelled'}[action];
   return reporterEvent?{notifications:notifySafely_(()=>notifyReporter_(reporterEvent,changedRepair))}:true;
 }
 function defaultActionNote_(a){return {accept:'ช่างรับงาน',complete:'ปิดงานซ่อม',cancel:'ยกเลิกรายการ'}[a]||'';}
