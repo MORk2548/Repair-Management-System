@@ -5,8 +5,23 @@ function login(username, password, rememberMe) {
   const user=rows_('users').find(u=>String(u.username).toLowerCase()===username && (u.active===true || String(u.active)==='TRUE'));
   if(!user || hashPassword_(password,String(user.salt))!==String(user.passwordHash)) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
   const token=Utilities.getUuid()+Utilities.getUuid(), expires=new Date(Date.now()+(rememberMe?30*24:12)*60*60*1000);
-  appendObject_('sessions',{tokenHash:hashPassword_(token,'session'),userId:user.userId,expiresAt:expires});
+  withSessionsLock_(()=>{pruneExpiredSessions_();appendObject_('sessions',{tokenHash:hashPassword_(token,'session'),userId:user.userId,expiresAt:expires});});
   return {token, user:publicUser_(user)};
+}
+// Login and logout both rewrite Sessions; without one lock a logout could delete a row that a prune just shifted.
+function withSessionsLock_(fn) {
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{return fn();}finally{lock.releaseLock();}
+}
+function pruneExpiredSessions_() {
+  const sh=sheet_('sessions'), values=sh.getDataRange().getValues();
+  if(values.length<2)return 0;
+  const col=values[0].indexOf('expiresAt'), now=Date.now(), width=values[0].length;
+  const keep=values.slice(1).filter(r=>new Date(r[col]).getTime()>=now), removed=values.length-1-keep.length;
+  if(!removed)return 0;
+  sh.getRange(2,1,values.length-1,width).clearContent();
+  if(keep.length)sh.getRange(2,1,keep.length,width).setValues(keep);
+  return removed;
 }
 function getSession(token) {
   if(!token) return null;
@@ -17,8 +32,8 @@ function getSession(token) {
 }
 function logout(token) {
   if(!token)return true;
-  const hash=hashPassword_(String(token),'session'), sh=sheet_('sessions'), data=sh.getDataRange().getValues();
-  for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);
+  const hash=hashPassword_(String(token),'session');
+  withSessionsLock_(()=>{const sh=sheet_('sessions'), data=sh.getDataRange().getValues();for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);});
   return true;
 }
 function requireUser_(token, roles) {
