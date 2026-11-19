@@ -89,17 +89,19 @@ function savePlan(token, data) {
 
 function optionalRows_(key) { return sheet_(key) ? rows_(key) : []; }
 const CALENDAR_MAX_DAYS = 100, PM_EARLY_DAYS = 7, PM_REMINDER_LOOKBACK_DAYS = 30;
-/** Every due date of active plans passing planFilter within [from, to], marked done (with its inspection), overdue, or upcoming. */
-function pmOccurrences_(from, to, planFilter) {
+/** Due dates within [from, to] of plans passing planFilter, marked done (with its inspection), overdue, or upcoming. Paused plans are skipped unless includePausedDone, which keeps only their recorded rounds. */
+function pmOccurrences_(from, to, planFilter, includePausedDone) {
   const today = scriptYmd_(new Date()), assets = new Map(optionalRows_('assets').map(a => [String(a.assetId), a]));
   const users = new Map(rows_('users').map(u => [String(u.userId), u])), types = new Map(optionalRows_('checkTypes').map(t => [String(t.checkTypeId), t]));
   const done = new Map(optionalRows_('inspections').map(i => [i.planId + '|' + scriptYmd_(i.dueDate), i]));
   const out = [];
-  optionalRows_('plans').filter(p => isActive_(p) && planFilter(p)).forEach(p => {
+  optionalRows_('plans').filter(p => (isActive_(p) || includePausedDone) && planFilter(p)).forEach(p => {
+    const active = isActive_(p);
     const asset = assets.get(String(p.assetId)), type = types.get(String(p.checkTypeId)) || {}, assignee = users.get(String(p.assigneeId)) || {};
     pmOccurrencesBetween_(scriptYmd_(p.startDate), p.unit, Number(p.every), from, to, 400).forEach(dueDate => {
       const ins = done.get(p.planId + '|' + dueDate);
-      out.push({ planId: p.planId, dueDate, assetId: p.assetId, assetLabel: asset ? assetLabel_(asset) : p.assetId, checkTypeId: p.checkTypeId, checkTypeName: type.name || '', items: parseJson_(type.itemsJson, []), assigneeId: p.assigneeId, assigneeName: assignee.fullName || '', assigneeEmail: assignee.email || '',
+      if (!active && !ins) return;
+      out.push({ planId: p.planId, dueDate, assetId: p.assetId, assetLabel: asset ? assetLabel_(asset) : p.assetId, assetBranch: asset ? asset.branch : '', checkTypeId: p.checkTypeId, checkTypeName: type.name || '', items: parseJson_(type.itemsJson, []), assigneeId: p.assigneeId, assigneeName: assignee.fullName || '', assigneeEmail: assignee.email || '',
         status: ins ? 'done' : dueDate < today ? 'overdue' : 'upcoming',
         inspection: ins ? { inspectionId: ins.inspectionId, result: ins.result, items: parseJson_(ins.itemsJson, []), note: ins.note, inspectedByName: ins.inspectedByName, inspectedAt: ins.inspectedAt, repairId: ins.repairId, repairTicketNo: ins.repairTicketNo } : null });
     });
@@ -169,4 +171,17 @@ function sendPmReminders_() {
   });
   console.log('PM reminders sent: ' + sent + ', assignees without email: ' + missing);
   return { sent, missing };
+}
+
+const PM_REPORT_ROLES = ['Admin','Officer','Director'], PM_REPORT_MAX_DAYS = 366;
+/** PM rounds due between from and the earlier of to/today, for compliance reporting. Future rounds are left out because they cannot be late yet. */
+function getPmReport(token, from, to) {
+  requireUser_(token, PM_REPORT_ROLES);
+  from = String(from || ''); to = String(to || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new Error('ช่วงวันที่ไม่ถูกต้อง');
+  if ((ymdToUtc_(to) - ymdToUtc_(from)) / 864e5 > PM_REPORT_MAX_DAYS) throw new Error('รายงาน PM เลือกช่วงได้ไม่เกิน 1 ปี');
+  const today = scriptYmd_(new Date()), until = to < today ? to : today;
+  const rows = until < from ? [] : pmOccurrences_(from, until, () => true, true).map(o => ({ dueDate: o.dueDate, planId: o.planId, assetId: o.assetId, assetLabel: o.assetLabel, assetBranch: o.assetBranch, checkTypeName: o.checkTypeName, assigneeId: o.assigneeId, assigneeName: o.assigneeName, status: o.status,
+    result: o.inspection ? o.inspection.result : '', inspectedAt: o.inspection ? o.inspection.inspectedAt : '', inspectedByName: o.inspection ? o.inspection.inspectedByName : '', onTime: !!o.inspection && scriptYmd_(o.inspection.inspectedAt) <= o.dueDate, repairTicketNo: o.inspection ? o.inspection.repairTicketNo : '' }));
+  return jsonSafe_({ rows, today, until });
 }

@@ -1973,4 +1973,17 @@
     .pm-checklist.record li:has(input:not(:checked)) { border-color: #fecaca; background: #fef2f2; color: #991b1b }
     .pm-fail-box { padding: 12px 14px; border: 1px solid #fecaca; border-radius: 10px; background: #fff7f7; margin-bottom: 8px }
     .pm-fail-box .modal-grid { margin-top: 10px }
+
+    .pct-bar { display: inline-block; width: 60px; height: 6px; margin-right: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; vertical-align: middle }
+    .pct-bar i { display: block; height: 100%; background: var(--green) }
+
+    @media print {
+        .sidebar, .sidebar-scrim, .topbar, .heading-actions, .report-tabs .pm-tab:not(.active), .eyebrow { display: none !important }
+        body { background: #fff }
+        .main-area { margin-left: 0 !important }
+        #pageContent { padding: 0 !important }
+        .panel, .stat-card { box-shadow: none !important; break-inside: avoid }
+        .data-table tr { break-inside: avoid }
+        .pct-bar i { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+    }
 </style>
