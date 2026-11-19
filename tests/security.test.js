@@ -7,13 +7,13 @@ function fakeSheet(rows){return{rows,getDataRange:()=>({getValues:()=>rows.map(r
 const props={SPREADSHEET_ID:'SS1'},trashed=[];let created=0;
 const mkFile=(id,name,ts)=>({id,name,ts,getId:()=>id,getName:()=>name,getDateCreated:()=>new Date(ts),setTrashed(v){if(v)trashed.push(id);}});
 const backupFolder={files:Array.from({length:31},(_,i)=>mkFile('old'+i,'old'+i,now-(i+1)*D)),getId:()=>'BF',isTrashed:()=>false,getFiles(){const l=this.files.filter(f=>!trashed.includes(f.id));let i=0;return{hasNext:()=>i<l.length,next:()=>l[i++]};}};
-const ctx={console:{log(){},error(){}},Date,JSON,String,Number,Error,Object,Set,Map,Math,Array,
- Utilities:{getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(s).digest()],base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new Date(s+'T00:00:00+07:00'),formatDate:(d,tz,f)=>f==='yyyy'?'2026':'2026-11-19 0200'},
+const ctx={CacheService:{getScriptCache:()=>({get:k=>ctx.__c[k]??null,put:(k,v)=>{ctx.__c[k]=v;},remove:k=>{delete ctx.__c[k];}})},__c:{},console:{log(){},error(){}},Date,JSON,String,Number,Error,Object,Set,Map,Math,Array,
+ Utilities:{newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))].map(b=>b>127?b-256:b)}),getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()].map(b=>b>127?b-256:b),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new Date(s+'T00:00:00+07:00'),formatDate:(d,tz,f)=>f==='yyyy'?'2026':'2026-11-19 0200'},
  Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,setProperty:(k,v)=>{props[k]=v;}})},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
  ScriptApp:{getProjectTriggers:()=>[{getUniqueId:()=>'TB',getHandlerFunction:()=>'backupDatabase'}]},
  DriveApp:{getFolderById:id=>{if(id!=='BF')throw new Error('gone');return backupFolder;},createFolder:()=>{created++;return backupFolder;},getFileById:id=>({makeCopy:(name,folder)=>{const f=mkFile('new','name'===name?'':name,now);folder.files.push(f);return f;}})}};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs','Maintenance.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));
-const H=s=>vm.runInContext(s,ctx),h=(t,s)=>H(`hashPassword_('${t}','${s}')`),reset=()=>H('for (const k in rowsCache_) delete rowsCache_[k]');
+const H=s=>vm.runInContext(s,ctx),h=(t,s)=>H(`hashToken_('${t}','${s}')`),reset=()=>H('for (const k in rowsCache_) delete rowsCache_[k]');
 const sheets={Users:fakeSheet([['userId','username','passwordHash','salt','fullName','role','branch','active'],['u1','user',h('oldpass12','s1'),'s1','U','User','A',true]]),
  Sessions:fakeSheet([['tokenHash','userId','expiresAt'],[h('tokA','session'),'u1',new Date(now+D)],[h('tokB','session'),'u1',new Date(now+D)],[h('tokC','session'),'u1',new Date(now+D)]]),
  Repairs:fakeSheet([['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt','assetId','assetLabel']]),
@@ -48,4 +48,17 @@ assert.strictEqual(created,1,'creates the backup folder when none is recorded');
 assert.strictEqual(b1.trashed,2,'32 copies -> newest 30 kept');
 assert.ok(trashed.includes('old29')&&trashed.includes('old30')&&!trashed.includes('new'),'oldest copies trashed, new one kept');
 ctx.backupDatabase({triggerUid:'TB'});assert.strictEqual(created,1,'reuses the recorded folder');
+
+const stored=sheets.Users.rows[1][2];
+assert.ok(/^v2\$1000\$/.test(stored),'changed password stored in the stretched format');
+assert.ok(H("verifyPassword_('newpass123',{passwordHash:'"+stored+"',salt:'"+sheets.Users.rows[1][3]+"'})"),'v2 hash verifies');
+assert.ok(!H("verifyPassword_('newpass123',{passwordHash:'"+stored.replace('$1000$','$999$')+"',salt:'"+sheets.Users.rows[1][3]+"'})"),'round count is part of the hash');
+assert.ok(!H("verifyPassword_('x',{passwordHash:'',salt:'s'})"),'empty stored hash never matches');
+for(let i=0;i<5;i++){reset();assert.throws(()=>ctx.login('user','wrong-'+i),/ไม่ถูกต้อง/);}
+reset();assert.throws(()=>ctx.login('user','newpass123'),/ล็อก/,'locked after 5 failures even with the right password');
+for(let i=0;i<5;i++){reset();assert.throws(()=>ctx.login('ghost','x'+i),/ไม่ถูกต้อง/,'unknown user fails the same way');}
+reset();assert.throws(()=>ctx.login('ghost','x'),/ล็อก/,'unknown usernames are locked too, so locks do not reveal which accounts exist');
+ctx.__c={};reset();assert.strictEqual(ctx.login('user','newpass123').user.userId,'u1','works again once the lock expires');
+reset();assert.throws(()=>ctx.login('user','bad'),/ไม่ถูกต้อง/);reset();ctx.login('user','newpass123');
+assert.ok(!('loginfail:user' in ctx.__c),'a successful login clears the failure count');
 console.log('SECURITY_OK');

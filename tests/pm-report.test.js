@@ -5,12 +5,12 @@ function fakeSheet(rows){return{rows,getDataRange:()=>({getValues:()=>rows.map(r
 const FIXED=Date.parse('2026-11-19T10:00:00+07:00'),RealDate=Date;
 class FakeDate extends RealDate{constructor(...a){super(...(a.length?a:[FIXED]));}static now(){return FIXED;}}
 const mails=[],triggers=[{getUniqueId:()=>'T7',getHandlerFunction:()=>'notifyOverduePm'}];
-const ctx={console:{log(){},error(){}},Date:FakeDate,JSON,String,Number,Error,Object,Set,Map,Math,Array,
- Utilities:{getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(s).digest()],base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new RealDate((s.length===10?s+'T00:00:00':s.replace(' ','T'))+'+07:00'),formatDate:(d,tz,f)=>f==='yyyy'?'2026':new RealDate(d.getTime()+7*36e5).toISOString().slice(0,10)},
+const ctx={CacheService:{getScriptCache:()=>({get:k=>ctx.__c[k]??null,put:(k,v)=>{ctx.__c[k]=v;},remove:k=>{delete ctx.__c[k];}})},__c:{},console:{log(){},error(){}},Date:FakeDate,JSON,String,Number,Error,Object,Set,Map,Math,Array,
+ Utilities:{newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))].map(b=>b>127?b-256:b)}),getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()].map(b=>b>127?b-256:b),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new RealDate((s.length===10?s+'T00:00:00':s.replace(' ','T'))+'+07:00'),formatDate:(d,tz,f)=>f==='yyyy'?'2026':new RealDate(d.getTime()+7*36e5).toISOString().slice(0,10)},
  Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
  MailApp:{sendEmail:m=>mails.push(m)},ScriptApp:{getService:()=>({getUrl:()=>'https://app'}),getProjectTriggers:()=>triggers}};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs','Maintenance.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));
-const h=t=>vm.runInContext(`hashPassword_('${t}','session')`,ctx),J=v=>JSON.parse(JSON.stringify(v)),bkk=s=>new RealDate(s+'T00:00:00+07:00');
+const h=t=>vm.runInContext(`hashToken_('${t}','session')`,ctx),J=v=>JSON.parse(JSON.stringify(v)),bkk=s=>new RealDate(s+'T00:00:00+07:00');
 const H=s=>vm.runInContext(s,ctx);
 const assetHeaders=H("['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']");
 const repairHeaders=['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt','assetId','assetLabel'];

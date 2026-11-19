@@ -71,7 +71,7 @@ function setup_() {
   if (users.getLastRow() < 2) {
     const password = Utilities.getUuid().replace(/-/g,'').slice(0,14) + '!';
     const salt = Utilities.getUuid();
-    appendObject_('users',{userId:Utilities.getUuid(),username:'admin',passwordHash:hashPassword_(password,salt),salt,fullName:'ผู้ดูแลระบบ',role:'Admin',department:'งานสารสนเทศ',branch:'',position:'ผู้ดูแลระบบ',active:true,createdAt:new Date()});
+    appendObject_('users',{userId:Utilities.getUuid(),username:'admin',passwordHash:passwordHash_(password,salt),salt,fullName:'ผู้ดูแลระบบ',role:'Admin',department:'งานสารสนเทศ',branch:'',position:'ผู้ดูแลระบบ',active:true,createdAt:new Date()});
     admin = { username: 'admin', password: password };
   }
   const result = { spreadsheetUrl: ss.getUrl(), uploadFolderUrl: 'https://drive.google.com/drive/folders/' + folderId, initialAdmin: admin,
@@ -157,8 +157,24 @@ function deleteObject_(key, idField, id) {
   const sh=sheet_(key), values=sh.getDataRange().getValues(), col=values[0].indexOf(idField);
   for(let i=1;i<values.length;i++) if(String(values[i][col])===String(id)){sh.deleteRow(i+1);markWritten_(key);return true;} return false;
 }
-function hashPassword_(password, salt) {
-  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + password, Utilities.Charset.UTF_8));
+/** One SHA-256 pass. Fine for random session tokens; passwords go through passwordHash_. */
+function hashToken_(value, salt) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + value, Utilities.Charset.UTF_8));
+}
+// Stored as v2$rounds$hash so the round count can rise later without breaking existing passwords.
+const PASSWORD_ROUNDS = 1000;
+function stretch_(password, salt, rounds) {
+  const saltBytes = Utilities.newBlob(String(salt)).getBytes();
+  let digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + password, Utilities.Charset.UTF_8);
+  for (let i = 1; i < rounds; i++) digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, digest.concat(saltBytes));
+  return Utilities.base64EncodeWebSafe(digest);
+}
+function passwordHash_(password, salt) { return 'v2$' + PASSWORD_ROUNDS + '$' + stretch_(password, salt, PASSWORD_ROUNDS); }
+/** True when password matches; accepts the old single-pass format so existing accounts keep working until their next login upgrades them. */
+function verifyPassword_(password, user) {
+  const stored = String(user.passwordHash || ''), parts = stored.split('$');
+  if (parts[0] === 'v2' && parts.length === 3) return stretch_(password, String(user.salt), Number(parts[1])) === parts[2];
+  return !!stored && hashToken_(password, String(user.salt)) === stored;
 }
 function publicUser_(u) { return { userId:u.userId, username:u.username, fullName:u.fullName, email:u.email||'', role:u.role, department:u.department, branch:u.branch||'', position:u.position }; }
 function jsonSafe_(value) { return JSON.parse(JSON.stringify(value, (_,v) => v instanceof Date ? v.toISOString() : v)); }

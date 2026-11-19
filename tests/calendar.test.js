@@ -2,11 +2,11 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert'),crypto=require(
 function fakeSheet(rows){return{rows,getDataRange:()=>({getValues:()=>rows.map(r=>r.slice())}),getLastColumn:()=>rows[0].length,getLastRow:()=>rows.length};}
 const FIXED=Date.parse('2026-11-19T10:00:00+07:00'),RealDate=Date;
 class FakeDate extends RealDate{constructor(...a){super(...(a.length?a:[FIXED]));}static now(){return FIXED;}}
-const ctx={console,Date:FakeDate,JSON,String,Number,Error,Object,Set,Map,Math,Array,
- Utilities:{computeDigest:(_,s)=>[...crypto.createHash('sha256').update(s).digest()],base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new RealDate(s.replace(' ','T')+'+07:00'),formatDate:d=>new RealDate(d.getTime()+7*36e5).toISOString().slice(0,10)},
+const ctx={CacheService:{getScriptCache:()=>({get:k=>ctx.__c[k]??null,put:(k,v)=>{ctx.__c[k]=v;},remove:k=>{delete ctx.__c[k];}})},__c:{},console,Date:FakeDate,JSON,String,Number,Error,Object,Set,Map,Math,Array,
+ Utilities:{newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))].map(b=>b>127?b-256:b)}),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()].map(b=>b>127?b-256:b),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new RealDate(s.replace(' ','T')+'+07:00'),formatDate:d=>new RealDate(d.getTime()+7*36e5).toISOString().slice(0,10)},
  Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})}};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs','Maintenance.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));
-const h=t=>vm.runInContext(`hashPassword_('${t}','session')`,ctx), J=v=>JSON.parse(JSON.stringify(v)), bkk=s=>new RealDate(s+'T00:00:00+07:00');
+const h=t=>vm.runInContext(`hashToken_('${t}','session')`,ctx), J=v=>JSON.parse(JSON.stringify(v)), bkk=s=>new RealDate(s+'T00:00:00+07:00');
 const assetHeaders=vm.runInContext("['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']",ctx);
 const asset=(id,status,w)=>assetHeaders.map(k=>({assetId:id,assetName:'pc'+id,assetType:'Desktop PC',assetStatus:status,warrantyExpire:w||''})[k]??'');
 const base={Users:fakeSheet([['userId','username','fullName','role','active'],['a1','admin','Admin','Admin',true],['t1','tech','ช่างเอ','Technician',true],['u1','user','U','User',true]]),

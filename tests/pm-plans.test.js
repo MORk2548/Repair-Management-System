@@ -2,8 +2,8 @@ const unq=x=>typeof x==='string'&&x[0]==="'"?x.slice(1):x;
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),crypto=require('crypto'),dir=process.argv[2]||require('path').join(__dirname,'..'),D=864e5,now=Date.now();
 function fakeSheet(rows){return{rows,getDataRange:()=>({getValues:()=>rows.map(r=>r.slice())}),getLastColumn:()=>rows[0].length,getLastRow:()=>rows.length,
  getRange:(r,c,nr=1,nc=1)=>({getValues:()=>rows.slice(r-1,r-1+nr).map(x=>x.slice(c-1,c-1+nc)),setValue(v){rows[r-1][c-1]=unq(v);},setValues(v){v.forEach((x,i)=>rows[r-1+i]=x.map(unq));}}),appendRow(v){rows.push(v.map(unq));}};}
-const ctx={console,Date,JSON,String,Number,Error,Object,Set,Map,Math,Array,
- Utilities:{getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(s).digest()],base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new Date(s+'T00:00:00+07:00'),formatDate:d=>new Date(d.getTime()+7*36e5).toISOString().slice(0,10)},
+const ctx={CacheService:{getScriptCache:()=>({get:k=>ctx.__c[k]??null,put:(k,v)=>{ctx.__c[k]=v;},remove:k=>{delete ctx.__c[k];}})},__c:{},console,Date,JSON,String,Number,Error,Object,Set,Map,Math,Array,
+ Utilities:{newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))].map(b=>b>127?b-256:b)}),getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()].map(b=>b>127?b-256:b),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},parseDate:s=>new Date(s+'T00:00:00+07:00'),formatDate:d=>new Date(d.getTime()+7*36e5).toISOString().slice(0,10)},
  Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs','Maintenance.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));
 const J=v=>JSON.parse(JSON.stringify(v)), occ=(...a)=>vm.runInContext('pmOccurrence_',ctx)(...a), between=(...a)=>J(vm.runInContext('pmOccurrencesBetween_',ctx)(...a)), next=(...a)=>vm.runInContext('pmNextDue_',ctx)(...a);
@@ -25,7 +25,7 @@ for(let i=0;i<3000;i++){
   assert.deepStrictEqual(between(start,unit,every,from,to),ref,`between matches brute force for ${start} ${unit}x${every} ${from}..${to}`);
 }
 
-const h=t=>vm.runInContext(`hashPassword_('${t}','session')`,ctx);
+const h=t=>vm.runInContext(`hashToken_('${t}','session')`,ctx);
 const assetHeaders=vm.runInContext("['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']",ctx);
 const asset=(id,status)=>assetHeaders.map(k=>({assetId:id,assetName:'pc'+id,assetType:'Desktop PC',assetStatus:status})[k]??'');
 const sheets={Users:fakeSheet([['userId','username','fullName','role','active'],['a1','admin','Admin A','Admin',true],['t1','tech','Tech T','Technician',true],['t2','tech2','Tech Two','Technician',true],['u1','user','U','User',true],['d1','dir','D','Director',true]]),

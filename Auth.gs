@@ -1,12 +1,18 @@
 /** Authentication, session and user administration. Passwords are salted SHA-256 hashes. */
+// Counted per username, known or not, so failures look the same either way; a lock only delays, it never disables the account.
+const LOGIN_MAX_FAILS = 5, LOGIN_LOCK_MINUTES = 15;
 function login(username, password, rememberMe) {
   username=String(username||'').trim().toLowerCase(); password=String(password||'');
   if(!username||!password) throw new Error('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน');
   const user=rows_('users').find(u=>String(u.username).toLowerCase()===username && (u.active===true || String(u.active)==='TRUE'));
-  if(!user || hashPassword_(password,String(user.salt))!==String(user.passwordHash)) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+  const cache=CacheService.getScriptCache(), failKey='loginfail:'+username, fails=Number(cache.get(failKey)||0);
+  if(fails>=LOGIN_MAX_FAILS)throw new Error('ล็อกอินผิดหลายครั้ง บัญชีนี้ถูกล็อกชั่วคราว กรุณาลองใหม่ใน '+LOGIN_LOCK_MINUTES+' นาที');
+  if(!user || !verifyPassword_(password,user)){cache.put(failKey,String(fails+1),LOGIN_LOCK_MINUTES*60);throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');}
+  cache.remove(failKey);
+  if(!String(user.passwordHash).startsWith('v2$'))updateObject_('users','userId',user.userId,{passwordHash:passwordHash_(password,String(user.salt))});
   const token=Utilities.getUuid()+Utilities.getUuid(), expires=new Date(Date.now()+(rememberMe?30*24:12)*60*60*1000);
   // Login and logout both rewrite Sessions; without one lock a logout could delete a row that a prune just shifted.
-  withScriptLock_(()=>{pruneExpiredSessions_();appendObject_('sessions',{tokenHash:hashPassword_(token,'session'),userId:user.userId,expiresAt:expires});});
+  withScriptLock_(()=>{pruneExpiredSessions_();appendObject_('sessions',{tokenHash:hashToken_(token,'session'),userId:user.userId,expiresAt:expires});});
   return {token, user:publicUser_(user)};
 }
 function pruneExpiredSessions_() {
@@ -22,7 +28,7 @@ function pruneExpiredSessions_() {
 }
 function getSession(token) {
   if(!token) return null;
-  const hash=hashPassword_(String(token),'session'), session=rows_('sessions').find(s=>String(s.tokenHash)===hash);
+  const hash=hashToken_(String(token),'session'), session=rows_('sessions').find(s=>String(s.tokenHash)===hash);
   if(!session || new Date(session.expiresAt).getTime()<Date.now()) return null;
   const user=rows_('users').find(u=>String(u.userId)===String(session.userId) && (u.active===true||String(u.active)==='TRUE'));
   return user?publicUser_(user):null;
@@ -34,10 +40,10 @@ function changeMyPassword(token, currentPassword, newPassword) {
   if(newPassword===currentPassword)throw new Error('รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม');
   return withScriptLock_(()=>{
     const user=freshRows_('users').find(u=>String(u.userId)===String(me.userId));
-    if(!user||hashPassword_(currentPassword,String(user.salt))!==String(user.passwordHash))throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
+    if(!user||!verifyPassword_(currentPassword,user))throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
     const salt=Utilities.getUuid();
-    updateObject_('users','userId',user.userId,{salt,passwordHash:hashPassword_(newPassword,salt)});
-    const current=hashPassword_(String(token),'session'), sh=sheet_('sessions'), data=sh.getDataRange().getValues();
+    updateObject_('users','userId',user.userId,{salt,passwordHash:passwordHash_(newPassword,salt)});
+    const current=hashToken_(String(token),'session'), sh=sheet_('sessions'), data=sh.getDataRange().getValues();
     let signedOut=0;
     for(let i=data.length-1;i>0;i--)if(String(data[i][1])===String(user.userId)&&String(data[i][0])!==current){sh.deleteRow(i+1);signedOut++;}
     if(signedOut)markWritten_('sessions');
@@ -46,7 +52,7 @@ function changeMyPassword(token, currentPassword, newPassword) {
 }
 function logout(token) {
   if(!token)return true;
-  const hash=hashPassword_(String(token),'session');
+  const hash=hashToken_(String(token),'session');
   withScriptLock_(()=>{const sh=sheet_('sessions'), data=sh.getDataRange().getValues();for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);markWritten_('sessions');});
   return true;
 }
@@ -74,11 +80,11 @@ function saveUser(token, data) {
   if(branch && !branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาจากรายการที่กำหนด');
   const record={username,fullName,email,role,department:String(data.department||''),branch,position:String(data.position||''),active:true};
   if(existing){
-    if(data.password){if(String(data.password).length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');const salt=Utilities.getUuid();record.salt=salt;record.passwordHash=hashPassword_(String(data.password),salt);}
+    if(data.password){if(String(data.password).length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');const salt=Utilities.getUuid();record.salt=salt;record.passwordHash=passwordHash_(String(data.password),salt);}
     updateObject_('users','userId',existing.userId,record); return {userId:existing.userId};
   }
   if(String(data.password||'').length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
-  const salt=Utilities.getUuid(); record.userId=Utilities.getUuid();record.salt=salt;record.passwordHash=hashPassword_(String(data.password),salt);record.createdAt=new Date();
+  const salt=Utilities.getUuid(); record.userId=Utilities.getUuid();record.salt=salt;record.passwordHash=passwordHash_(String(data.password),salt);record.createdAt=new Date();
   appendObject_('users',record);return {userId:record.userId};
 }
 function deleteUser(token, userId) {
