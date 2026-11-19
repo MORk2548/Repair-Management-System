@@ -26,7 +26,11 @@ function pmOccurrencesBetween_(startYmd, unit, every, fromYmd, toYmd, limit) {
   return out;
 }
 function pmNextDue_(startYmd, unit, every, todayYmd) { return pmOccurrencesBetween_(startYmd, unit, every, todayYmd, '9999-12-31', 1)[0]; }
-function scriptYmd_(value) { return Utilities.formatDate(value instanceof Date ? value : new Date(value), Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+// Every Session/Utilities call crosses into Google's services; look the zone up once per execution.
+let scriptTz_ = null;
+function scriptYmd_(value) { return Utilities.formatDate(value instanceof Date ? value : new Date(value), scriptTz_ || (scriptTz_ = Session.getScriptTimeZone()), 'yyyy-MM-dd'); }
+/** True when value's instant lies within two days of [fromYmd, toYmd], a margin wider than any time zone offset, so only those rows need scriptYmd_. */
+function nearRange_(value, fromYmd, toYmd) { const t = new Date(value).getTime(); return t >= ymdToUtc_(fromYmd) - 2 * 864e5 && t <= ymdToUtc_(toYmd) + 3 * 864e5; }
 const isActive_ = x => x.active === true || String(x.active) === 'TRUE';
 
 function listPmData(token) {
@@ -93,7 +97,7 @@ const CALENDAR_MAX_DAYS = 100, PM_EARLY_DAYS = 7, PM_REMINDER_LOOKBACK_DAYS = 30
 function pmOccurrences_(from, to, planFilter, includePausedDone) {
   const today = scriptYmd_(new Date()), assets = new Map(optionalRows_('assets').map(a => [String(a.assetId), a]));
   const users = new Map(rows_('users').map(u => [String(u.userId), u])), types = new Map(optionalRows_('checkTypes').map(t => [String(t.checkTypeId), t]));
-  const done = new Map(optionalRows_('inspections').map(i => [i.planId + '|' + scriptYmd_(i.dueDate), i]));
+  const done = new Map(optionalRows_('inspections').filter(i => nearRange_(i.dueDate, from, to)).map(i => [i.planId + '|' + scriptYmd_(i.dueDate), i]));
   const out = [];
   optionalRows_('plans').filter(p => (isActive_(p) || includePausedDone) && planFilter(p)).forEach(p => {
     const active = isActive_(p);
@@ -108,15 +112,17 @@ function pmOccurrences_(from, to, planFilter, includePausedDone) {
   });
   return out;
 }
-/** One round trip for the calendar: repairs reported in the range, PM due dates with done/overdue/upcoming, and warranty end dates. */
+/** One round trip for the calendar: repairs reported in the range, PM due dates with done/overdue/upcoming, and warranty end dates.
+ * Each check type's item list goes once in checkItems instead of on every PM occurrence, which would repeat it per due date. */
 function getCalendarData(token, from, to) {
   const user = requireUser_(token, PM_VIEW_ROLES);
   from = String(from || ''); to = String(to || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new Error('ช่วงวันที่ไม่ถูกต้อง');
   if ((ymdToUtc_(to) - ymdToUtc_(from)) / 864e5 > CALENDAR_MAX_DAYS) throw new Error('แสดงปฏิทินได้ครั้งละไม่เกิน ' + CALENDAR_MAX_DAYS + ' วัน');
-  const pm = pmOccurrences_(from, to, p => user.role !== 'Technician' || String(p.assigneeId) === String(user.userId)).slice(0, 2000).map(({ assigneeEmail, ...o }) => o);
-  const warranties = optionalRows_('assets').filter(a => a.warrantyExpire && a.assetStatus !== 'DISPOSED').map(a => ({ assetId: a.assetId, assetLabel: assetLabel_(a), date: scriptYmd_(a.warrantyExpire) })).filter(w => w.date >= from && w.date <= to);
-  return jsonSafe_({ repairs: listRepairs(token, from, to), pm, warranties, today: scriptYmd_(new Date()) });
+  const checkItems = {};
+  const pm = pmOccurrences_(from, to, p => user.role !== 'Technician' || String(p.assigneeId) === String(user.userId)).slice(0, 2000).map(({ assigneeEmail, items, ...o }) => { checkItems[o.checkTypeId] = items; return o; });
+  const warranties = optionalRows_('assets').filter(a => a.warrantyExpire && a.assetStatus !== 'DISPOSED' && nearRange_(a.warrantyExpire, from, to)).map(a => ({ assetId: a.assetId, assetLabel: assetLabel_(a), date: scriptYmd_(a.warrantyExpire) })).filter(w => w.date >= from && w.date <= to);
+  return jsonSafe_({ repairs: listRepairs(token, from, to), pm, checkItems, warranties, today: scriptYmd_(new Date()) });
 }
 
 /** Saves one PM result. A failed check can open a repair for the asset in the same lock, so the inspection always points at its repair. */

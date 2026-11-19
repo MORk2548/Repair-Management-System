@@ -30,7 +30,7 @@ assert.deepStrictEqual(p1,['2026-11-02:overdue','2026-11-09:done','2026-11-16:ov
 assert.deepStrictEqual(data.pm.filter(x=>x.planId==='p2').map(x=>x.dueDate),['2026-11-30'],'monthly from 31 Oct clamps to 30 Nov');
 assert.ok(!data.pm.some(x=>x.planId==='p3'),'paused plans hidden');
 const sample=data.pm.find(x=>x.planId==='p1');
-assert.strictEqual(sample.assigneeName,'ช่างเอ');assert.deepStrictEqual(sample.items,['ทำความสะอาด','อัปเดต']);assert.ok(sample.assetLabel.startsWith('AST-00001'));
+assert.strictEqual(sample.assigneeName,'ช่างเอ');assert.ok(!('items' in sample),'items are not repeated per occurrence');assert.deepStrictEqual(data.checkItems[sample.checkTypeId],['ทำความสะอาด','อัปเดต'],'each check list sent once');assert.ok(sample.assetLabel.startsWith('AST-00001'));
 assert.strictEqual(data.pm.find(x=>x.status==='done').inspection.inspectionId,'i1');
 assert.deepStrictEqual(data.warranties.map(w=>w.assetId+':'+w.date),['AST-00001:2026-11-25'],'warranty in range, disposed excluded');
 assert.strictEqual(data.today,'2026-11-19');
