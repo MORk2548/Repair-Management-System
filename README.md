@@ -22,6 +22,8 @@
 6. เพื่ออนุญาตอีเมล ให้เปลี่ยนชื่อ `authorizeEmailNotifications_` เป็น `authorizeEmailNotifications` ชั่วคราว, บันทึก, เลือกฟังก์ชันนั้นแล้วกด **Run**, จากนั้นเปลี่ยนกลับเป็น `authorizeEmailNotifications_` และบันทึก. ตรวจชื่อก่อน Deploy เพื่อไม่ให้ฟังก์ชันติดตั้งถูกเรียกจากหน้าเว็บ.
 7. เลือก **Deploy → New deployment → Web app**. ใช้ **Execute as: Me** และกำหนดผู้เข้าถึงตามนโยบายองค์กร (เช่น เฉพาะผู้ใช้ใน Workspace). นำ URL `/exec` ไปใช้งาน.
 
+**ก่อนวางโค้ดลง Apps Script ให้รัน `node tools/check-inline-scripts.js` ทุกครั้ง** Apps Script แก้ข้อความใน `<script>` ก่อนส่งให้เบราว์เซอร์: ตัดทุกอย่างหลัง `/*` และตัดท้ายบรรทัดหลัง `//` แม้อยู่ในข้อความ เช่น `'https://...'` ทำให้หน้าเว็บค้างที่ "กำลังเชื่อมต่อระบบ..." โดยไม่มี error ให้เห็น. URL ที่สคริปต์ต้องใช้ให้ใส่เป็น `data-` attribute ใน `Index.html` (ดู `#libSources`) แทนการเขียนในสคริปต์
+
 ถ้า `setup_()` ถูกเรียกซ้ำ ระบบจะใช้ Spreadsheet/Drive folder เดิมและไม่เขียนทับข้อมูลเดิม สามารถดู ID/URL จาก Script Properties (`SPREADSHEET_ID`, `UPLOAD_FOLDER_ID`). ชื่อฟังก์ชันลงท้าย `_` เพื่อไม่ให้หน้าเว็บเรียกใช้ผ่าน `google.script.run` ได้.
 
 ## บทบาทและ workflow
