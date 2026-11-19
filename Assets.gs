@@ -88,3 +88,25 @@ function importAssets(token, rows) {
     return { added: added.length, skipped };
   });
 }
+
+/** Picker data for the repair form: every signed-in role may see which assets exist, minus disposed ones. */
+function lookupAssets(token) {
+  requireUser_(token);
+  if (!sheet_('assets')) return [];
+  return jsonSafe_(rows_('assets').filter(a => a.assetStatus !== 'DISPOSED').map(a => ({ assetId: a.assetId, assetName: a.assetName, assetType: a.assetType, brand: a.brand, model: a.model, serialNo: a.serialNo, hostName: a.hostName, branch: a.branch, location: a.location, currentUser: a.currentUser, department: a.department })));
+}
+function assetLabel_(a) { return a.assetId + ' · ' + a.assetName + (a.brand || a.model ? ' (' + [a.brand, a.model].filter(String).join(' ') + ')' : ''); }
+
+/** Keeps ACTIVE/REPAIR in step with repairs in progress; DEFECT and DISPOSED are manual decisions and stay put. Call inside the script lock. */
+function syncAssetStatus_(assetId) {
+  if (!assetId) return;
+  const asset = freshRows_('assets').find(a => String(a.assetId) === String(assetId));
+  if (!asset || !['ACTIVE','REPAIR'].includes(asset.assetStatus)) return;
+  const want = freshRows_('repairs').some(r => String(r.assetId) === String(assetId) && r.status === 'กำลังซ่อม') ? 'REPAIR' : 'ACTIVE';
+  if (want !== asset.assetStatus) updateObject_('assets', 'assetId', asset.assetId, { assetStatus: want, updatedAt: new Date() });
+}
+
+function getAssetHistory(token, assetId) {
+  const user = requireUser_(token, ASSET_VIEW_ROLES);
+  return jsonSafe_(visibleRepairs_(user).filter(r => String(r.assetId) === String(assetId)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).map(repairView_));
+}

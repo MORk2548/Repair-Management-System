@@ -43,7 +43,7 @@ function sendRepairNotification_(recipients,eventType,repair) {
   const appUrl=ScriptApp.getService().getUrl(), urgency=String(repair.urgency||'ปกติ');
   const urgencyColors={ด่วน:{bg:'#FEE2E2',fg:'#B91C1C'},ปกติ:{bg:'#DBEAFE',fg:'#1D4ED8'},ต่ำ:{bg:'#DCFCE7',fg:'#15803D'}};
   const urgencyColor=urgencyColors[urgency]||urgencyColors.ปกติ;
-  const fields=[['อาการ / ปัญหา',repair.title],['สาขา',repair.branch],['สถานที่',repair.location],['ผู้แจ้ง',repair.reporterName],['ช่างผู้รับงาน',repair.assigneeName]];
+  const fields=[['อาการ / ปัญหา',repair.title],['อุปกรณ์',repair.assetLabel],['สาขา',repair.branch],['สถานที่',repair.location],['ผู้แจ้ง',repair.reporterName],['ช่างผู้รับงาน',repair.assigneeName]];
   const detailRows=fields.filter(([,value])=>value).map(([label,value])=>'<tr><td style="padding:11px 0;color:#64748B;font-size:13px;vertical-align:top;width:122px">'+escapeHtml(label)+'</td><td style="padding:11px 0;color:#172554;font-size:14px;font-weight:600;border-bottom:1px solid #E2E8F0">'+escapeHtml(value)+'</td></tr>').join('');
   const heading=copy.heading, intro=copy.intro;
   const body=[heading,'เลขที่: '+repair.ticketNo,...fields.filter(([,value])=>value).map(([label,value])=>label+': '+value),'ความเร่งด่วน: '+urgency,'สถานะ: '+repair.status,'เปิดระบบ: '+appUrl].join('\n');
@@ -82,6 +82,7 @@ function createRepair(token,data) {
   if(!location)throw new Error('กรุณาระบุสถานที่/ห้อง'); if(!category)throw new Error('กรุณาเลือกหมวดหมู่');
   const urgency=String(data.urgency||'ปกติ');if(['ต่ำ','ปกติ','ด่วน'].indexOf(urgency)<0)throw new Error('ระดับความเร่งด่วนไม่ถูกต้อง');
   const branch=String(data.branch||user.branch||'').trim();if(!branch||!branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาที่ถูกต้อง');
+  let asset=null;if(data.assetId){asset=rows_('assets').find(a=>String(a.assetId)===String(data.assetId));if(!asset||asset.assetStatus==='DISPOSED')throw new Error('ไม่พบอุปกรณ์ที่เลือก กรุณาเลือกจากรายการใหม่');}
   if(data.files!==undefined&&data.files!==null&&!Array.isArray(data.files))throw new Error('ข้อมูลไฟล์แนบไม่ถูกต้อง');
   const submittedFiles=data.files||[];
   if(submittedFiles.length>10)throw new Error('แนบไฟล์ได้ไม่เกิน 10 ไฟล์ต่อรายการ');
@@ -103,7 +104,7 @@ function createRepair(token,data) {
     let number=1,row=-1;for(let i=1;i<values.length;i++)if(Number(values[i][0])===year){number=Number(values[i][1])+1;row=i+1;break;}
     if(row<0)counter.appendRow([year,number]);else counter.getRange(row,2).setValue(number);
     const ticketNo='RE-'+String(year).slice(-2)+'/'+String(number).padStart(3,'0'), now=new Date(), id=Utilities.getUuid();
-    const repair={repairId:id,ticketNo,createdAt:now,updatedAt:now,reporterId:user.userId,reporterName:user.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,status:'รอรับงาน',estimate:'',approvedAmount:'',assigneeId:'',assigneeName:'',filesJson:JSON.stringify(files),historyJson:JSON.stringify([{at:now.toISOString(),status:'รอรับงาน',by:user.fullName,note:'สร้างรายการแจ้งซ่อม'}]),cancelledAt:''};
+    const repair={repairId:id,ticketNo,createdAt:now,updatedAt:now,reporterId:user.userId,reporterName:user.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,status:'รอรับงาน',estimate:'',approvedAmount:'',assigneeId:'',assigneeName:'',filesJson:JSON.stringify(files),historyJson:JSON.stringify([{at:now.toISOString(),status:'รอรับงาน',by:user.fullName,note:'สร้างรายการแจ้งซ่อม'}]),cancelledAt:'',assetId:asset?asset.assetId:'',assetLabel:asset?assetLabel_(asset):''};
     appendObject_('repairs',repair);
     created={repairId:id,ticketNo,repair};
   } finally {lock.releaseLock();}
@@ -126,6 +127,7 @@ function updateRepairStatus(token,repairId,action,data) {
     const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:tr.to,by:user.fullName,note:note||defaultActionNote_(action),amount:patch.estimate!==undefined?patch.estimate:patch.approvedAmount});patch.historyJson=JSON.stringify(history);
     updateObject_('repairs','repairId',repairId,patch);
     changedRepair=Object.assign({},repair,patch);
+    syncAssetStatus_(repair.assetId);
   } finally {lock.releaseLock();}
   const reporterEvent={accept:'accepted',complete:'completed'}[action];
   return reporterEvent?{notifications:notifySafely_(()=>notifyReporter_(reporterEvent,changedRepair))}:true;
@@ -138,7 +140,7 @@ function cancelMyRepair(token,repairId) {
     if(!repair||String(repair.reporterId)!==String(user.userId))throw new Error('ไม่พบรายการแจ้งซ่อม');
     if(['รอรับงาน','รอประเมิน','รออนุมัติ'].indexOf(repair.status)<0)throw new Error('รายการนี้เริ่มดำเนินการแล้ว ไม่สามารถยกเลิกได้');
     const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:'ยกเลิก',by:user.fullName,note:'ผู้แจ้งยกเลิกรายการ'});
-    updateObject_('repairs','repairId',repairId,{status:'ยกเลิก',updatedAt:new Date(),cancelledAt:new Date(),historyJson:JSON.stringify(history)});return true;
+    updateObject_('repairs','repairId',repairId,{status:'ยกเลิก',updatedAt:new Date(),cancelledAt:new Date(),historyJson:JSON.stringify(history)});syncAssetStatus_(repair.assetId);return true;
   } finally {lock.releaseLock();}
 }
 function saveCategory(token,data) {
