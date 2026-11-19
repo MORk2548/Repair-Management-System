@@ -6,7 +6,7 @@ function fakeSheet(name,rows){const g=()=>rows.length;return{rows,getDataRange:(
 const run=src=>{const ctx={CacheService:{getScriptCache:()=>({get:k=>ctx.__c[k]??null,put:(k,v)=>{ctx.__c[k]=v;},remove:k=>{delete ctx.__c[k];}})},__c:{},console,Date,JSON,String,Number,Error,Object,Set,Map,
  Utilities:{newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))].map(b=>b>127?b-256:b)}),getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()].map(b=>b>127?b-256:b),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{}},
  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})}};
- vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));return ctx;};
+ vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));return ctx;};
 const token='tok',now=Date.now();
 const mk=()=>{const ctx=run();const h=vm.runInContext(`hashToken_('tok','session')`,ctx);const sheets={
  Users:fakeSheet('Users',[['userId','username','fullName','email','role','department','branch','position','active'],['a1','admin','Admin','','Admin','','B1','',true]]),

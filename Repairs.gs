@@ -12,7 +12,7 @@ function getAppData(token) {
   const user=requireUser_(token), categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE');
   const all=visibleRepairs_(user), cutoff=Date.now()-RECENT_DAYS*24*60*60*1000;
   const recent=all.filter(r=>!CLOSED_STATUSES.includes(r.status)||new Date(r.updatedAt).getTime()>=cutoff);
-  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null,staff:['Admin','Officer'].includes(user.role)?rows_('users').filter(u=>(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)).map(u=>({userId:u.userId,fullName:u.fullName,role:u.role,branch:u.branch||''})):[]});
+  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null,schema:user.role==='Admin'?schemaProblems_():[],staff:['Admin','Officer'].includes(user.role)?rows_('users').filter(u=>(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)).map(u=>({userId:u.userId,fullName:u.fullName,role:u.role,branch:u.branch||''})):[]});
 }
 /** Repairs created between from and to (yyyy-MM-dd, script timezone, inclusive); empty bounds are open. */
 function listRepairs(token,from,to) {

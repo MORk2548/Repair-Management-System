@@ -26,31 +26,50 @@ function authorizeEmailNotifications_() {
   return remaining;
 }
 
-/** Run once from the editor; creates sheets, folders, and a one-time admin credential. */
+// The editor's Run menu hides names ending in "_". This stays safe as a web endpoint because every setup_ step only
+// adds what is missing, and the result (links, a first admin password) goes to the owner's execution log, not the caller.
+function setup() { setup_(); }
+
+/** Every sheet the code uses, by APP.sheets key, with the columns it reads or writes. setup_ adds what is missing. */
+function schema_() {
+  return [
+    ['users', ['userId','username','passwordHash','salt','fullName','email','role','department','branch','position','active','createdAt']],
+    ['repairs', ['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt','assetId','assetLabel','afterFilesJson']],
+    ['categories', ['categoryId','name','color','icon','active','createdAt']],
+    ['branches', ['branchId','name','active','createdAt']],
+    ['sessions', ['tokenHash','userId','expiresAt']],
+    ['counters', ['year','lastNumber']],
+    ['assets', ['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']],
+    ['assetTypes', ['typeId','name','active','createdAt']],
+    ['checkTypes', ['checkTypeId','name','itemsJson','active','createdAt']],
+    ['plans', ['planId','assetId','checkTypeId','assigneeId','unit','every','startDate','note','active','createdAt','updatedAt']],
+    ['inspections', ['inspectionId','planId','dueDate','assetId','checkTypeId','result','itemsJson','note','inspectedBy','inspectedByName','inspectedAt','repairId','repairTicketNo']]
+  ];
+}
+const SCHEMA_OK_KEY = 'schemaOk';
+function missingHeaders_(sh, headers) { const current = sh.getLastColumn() ? sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String) : []; return headers.filter(h => !current.includes(h)); }
+/** Sheets or columns the code expects but the spreadsheet lacks. Writes to a missing column are silently dropped, so
+ * Admins see this on the dashboard. A clean result is cached for 6 hours so most loads skip the header reads. */
+function schemaProblems_() {
+  const cache = CacheService.getScriptCache(); if (cache.get(SCHEMA_OK_KEY)) return [];
+  const ss = getSpreadsheet_(), problems = [];
+  schema_().forEach(([key, headers]) => { const sh = ss.getSheetByName(APP.sheets[key]); const columns = sh ? missingHeaders_(sh, headers) : headers; if (columns.length) problems.push({ sheet: APP.sheets[key], missingSheet: !sh, columns }); });
+  if (!problems.length) cache.put(SCHEMA_OK_KEY, '1', 21600);
+  return problems;
+}
+
+/** Creates or completes sheets, folders, triggers, and a one-time admin credential. Run `setup` from the editor. */
 function setup_() {
   const props = PropertiesService.getScriptProperties();
   let ssId = props.getProperty('SPREADSHEET_ID');
   let ss = ssId ? SpreadsheetApp.openById(ssId) : SpreadsheetApp.create('Repair Management System — Database');
   props.setProperty('SPREADSHEET_ID', ss.getId());
-  const specs = [
-    [APP.sheets.users, ['userId','username','passwordHash','salt','fullName','email','role','department','branch','position','active','createdAt']],
-    [APP.sheets.repairs, ['repairId','ticketNo','createdAt','updatedAt','reporterId','reporterName','title','categoryId','categoryName','branch','location','details','urgency','status','estimate','approvedAmount','assigneeId','assigneeName','filesJson','historyJson','cancelledAt','assetId','assetLabel','afterFilesJson']],
-    [APP.sheets.categories, ['categoryId','name','color','icon','active','createdAt']],
-    [APP.sheets.branches, ['branchId','name','active','createdAt']],
-    [APP.sheets.sessions, ['tokenHash','userId','expiresAt']],
-    [APP.sheets.counters, ['year','lastNumber']],
-    [APP.sheets.assets, ['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']],
-    [APP.sheets.assetTypes, ['typeId','name','active','createdAt']],
-    [APP.sheets.checkTypes, ['checkTypeId','name','itemsJson','active','createdAt']],
-    [APP.sheets.plans, ['planId','assetId','checkTypeId','assigneeId','unit','every','startDate','note','active','createdAt','updatedAt']],
-    [APP.sheets.inspections, ['inspectionId','planId','dueDate','assetId','checkTypeId','result','itemsJson','note','inspectedBy','inspectedByName','inspectedAt','repairId','repairTicketNo']]
-  ];
-  specs.forEach(([name, headers]) => {
+  schema_().forEach(([key, headers]) => {
+    const name = APP.sheets[key];
     let sh = ss.getSheetByName(name) || ss.insertSheet(name);
     if (sh.getLastRow() === 0) { sh.appendRow(headers); sh.setFrozenRows(1); sh.getRange(1,1,1,headers.length).setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF'); }
     else {
-      const current=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String);
-      const missing=headers.filter(h=>!current.includes(h));
+      const missing=missingHeaders_(sh, headers);
       if(missing.length){sh.getRange(1,sh.getLastColumn()+1,1,missing.length).setValues([missing]).setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF');}
     }
   });
@@ -106,7 +125,7 @@ function backupSpreadsheet_() {
 function getSpreadsheet_() {
   if (spreadsheet_) return spreadsheet_;
   const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (!id) throw new Error('ยังไม่ได้ตั้งค่าฐานข้อมูล กรุณารัน setup_() จาก Apps Script Editor ก่อน');
+  if (!id) throw new Error('ยังไม่ได้ตั้งค่าฐานข้อมูล กรุณารัน setup จาก Apps Script Editor ก่อน');
   return spreadsheet_ = SpreadsheetApp.openById(id);
 }
 function sheet_(key) { return getSpreadsheet_().getSheetByName(APP.sheets[key]); }
@@ -120,7 +139,7 @@ function migrateLegacyRepairStatuses_() {
 function rows_(key) {
   if (!rowsCache_[key]) {
     const sh = sheet_(key);
-    if (!sh) throw new Error('ไม่พบแท็บ ' + APP.sheets[key] + ' กรุณารัน setup_() อีกครั้ง');
+    if (!sh) throw new Error('ไม่พบแท็บ ' + APP.sheets[key] + ' กรุณารัน setup จาก Apps Script Editor อีกครั้ง');
     const values = sh.getDataRange().getValues(), headers = values.shift() || [];
     rowsCache_[key] = values.map(row => Object.fromEntries(headers.map((h,i) => [h, row[i]])));
   }
