@@ -1,8 +1,8 @@
 <script>
   const state = { repairCache: new Map(), token: localStorage.getItem('repairToken') || sessionStorage.getItem('repairToken') || '', user: null, data: null, dashboard: null, page: 'dashboard', charts: {}, pendingFiles: [], uploading: false };
-  const NAV_ADMIN = [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['repairs', 'รายการแจ้งซ่อมทั้งหมด', 'fa-clipboard-list'], ['calendar', 'ปฏิทินงานซ่อม', 'fa-calendar-days'], ['assets', 'ทะเบียนทรัพย์สิน', 'fa-computer'], ['users', 'จัดการผู้ใช้งาน', 'fa-users'], ['categories', 'จัดการหมวดหมู่', 'fa-layer-group'], ['branches', 'จัดการสาขา', 'fa-code-branch'], ['reports', 'รายงาน', 'fa-file-lines'], ['profile', 'ข้อมูลของฉัน', 'fa-id-card']];
+  const NAV_ADMIN = [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['repairs', 'รายการแจ้งซ่อมทั้งหมด', 'fa-clipboard-list'], ['calendar', 'ปฏิทินงานซ่อม', 'fa-calendar-days'], ['assets', 'ทะเบียนทรัพย์สิน', 'fa-computer'], ['pm', 'แผนบำรุงรักษา', 'fa-clipboard-check'], ['users', 'จัดการผู้ใช้งาน', 'fa-users'], ['categories', 'จัดการหมวดหมู่', 'fa-layer-group'], ['branches', 'จัดการสาขา', 'fa-code-branch'], ['reports', 'รายงาน', 'fa-file-lines'], ['profile', 'ข้อมูลของฉัน', 'fa-id-card']];
   const NAV_USER = [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['new', 'แจ้งซ่อมใหม่', 'fa-circle-plus'], ['myrepairs', 'ติดตามงานของฉัน', 'fa-list-check'], ['profile', 'ข้อมูลของฉัน', 'fa-id-card']];
-  const NAV_STAFF = [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['repairs', 'รายการแจ้งซ่อมทั้งหมด', 'fa-clipboard-list'], ['calendar', 'ปฏิทินงานซ่อม', 'fa-calendar-days'], ['assets', 'ทะเบียนทรัพย์สิน', 'fa-computer'], ['reports', 'รายงาน', 'fa-file-lines'], ['profile', 'ข้อมูลของฉัน', 'fa-id-card']];
+  const NAV_STAFF = [['dashboard', 'ภาพรวม', 'fa-chart-pie'], ['repairs', 'รายการแจ้งซ่อมทั้งหมด', 'fa-clipboard-list'], ['calendar', 'ปฏิทินงานซ่อม', 'fa-calendar-days'], ['assets', 'ทะเบียนทรัพย์สิน', 'fa-computer'], ['pm', 'แผนบำรุงรักษา', 'fa-clipboard-check'], ['reports', 'รายงาน', 'fa-file-lines'], ['profile', 'ข้อมูลของฉัน', 'fa-id-card']];
   const REPORT_ROLES = ['Admin', 'Officer', 'Director'];
   const OVERDUE_RULES = { 'รอรับงาน': { ms: 24 * 60 * 60 * 1000, label: 'รอรับงานเกิน 1 วัน' } };
   const URGENCY_RANK = { 'ด่วน': 0, 'ปกติ': 1, 'ต่ำ': 2 }, OPEN_STATUSES = ['รอรับงาน', 'กำลังซ่อม'];
@@ -21,7 +21,7 @@
   async function loadApp() { showLoading(true, 'กำลังโหลดข้อมูล...'); try { const [data, dashboard] = await Promise.all([gas('getAppData', state.token), gas('getDashboard', state.token)]); state.data = data; state.user = data.user; state.dashboard = dashboard; $('#loginScreen').classList.add('hidden'); $('#appShell').classList.remove('hidden'); renderChrome(); renderPage(); } catch (e) { if (e.message === 'SESSION_EXPIRED') { sessionStorage.removeItem('repairToken'); localStorage.removeItem('repairToken'); state.token = ''; } else errorAlert(e); showLogin(); } finally { showLoading(false); } }
   function renderChrome() { const u = state.user; $('#sideUserName').textContent = u.fullName; $('#sideUserRole').textContent = u.role.toUpperCase() + (u.department ? ' · ' + u.department : ''); $('#topUserName').textContent = u.fullName; $('#userAvatar').textContent = initials(u.fullName); $('#topAvatar').textContent = initials(u.fullName); const nav = u.role === 'User' ? NAV_USER : u.role === 'Admin' ? NAV_ADMIN : NAV_STAFF.filter(n => n[0] !== 'reports' || REPORT_ROLES.includes(u.role)); $('#mainNav').innerHTML = nav.map(n => `<a href="#${n[0]}" class="nav-item ${state.page === n[0] ? 'active' : ''}" data-page="${n[0]}"><i class="fa-solid ${n[2]}"></i><span>${n[1]}</span>${n[0] === 'repairs' && state.data.repairs.filter(r => r.status === 'รอรับงาน').length ? `<span class="nav-count">${state.data.repairs.filter(r => r.status === 'รอรับงาน').length}</span>` : ''}</a>`).join(''); }
   function initials(s) { return String(s || 'R').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(); }
-  function renderPage() { Object.values(state.charts).forEach(c => { try { c.destroy() } catch (e) { } }); state.charts = {}; const titles = { dashboard: 'ภาพรวม', repairs: 'รายการแจ้งซ่อมทั้งหมด', calendar: 'ปฏิทินงานซ่อม', assets: 'ทะเบียนทรัพย์สิน', myrepairs: 'ติดตามงานของฉัน', users: 'จัดการผู้ใช้งาน', categories: 'จัดการหมวดหมู่', branches: 'จัดการสาขา', profile: 'ข้อมูลของฉัน', new: 'แจ้งซ่อมใหม่', reports: 'รายงาน' }; $('#pageCrumb').textContent = titles[state.page] || 'ภาพรวม'; const target = $('#pageContent'); target.classList.remove('fade-in'); void target.offsetWidth; target.classList.add('fade-in'); ({ dashboard: renderDashboard, calendar: renderCalendar, assets: renderAssets, repairs: () => renderRepairs(false), myrepairs: () => renderRepairs(true), users: renderUsers, categories: renderCategories, branches: renderBranches, profile: renderProfile, new: renderNewRepair, reports: REPORT_ROLES.includes(state.user.role) ? renderReports : renderDashboard }[state.page] || renderDashboard)(); renderChrome(); }
+  function renderPage() { Object.values(state.charts).forEach(c => { try { c.destroy() } catch (e) { } }); state.charts = {}; const titles = { dashboard: 'ภาพรวม', repairs: 'รายการแจ้งซ่อมทั้งหมด', calendar: 'ปฏิทินงานซ่อม', assets: 'ทะเบียนทรัพย์สิน', pm: 'แผนบำรุงรักษา', myrepairs: 'ติดตามงานของฉัน', users: 'จัดการผู้ใช้งาน', categories: 'จัดการหมวดหมู่', branches: 'จัดการสาขา', profile: 'ข้อมูลของฉัน', new: 'แจ้งซ่อมใหม่', reports: 'รายงาน' }; $('#pageCrumb').textContent = titles[state.page] || 'ภาพรวม'; const target = $('#pageContent'); target.classList.remove('fade-in'); void target.offsetWidth; target.classList.add('fade-in'); ({ dashboard: renderDashboard, calendar: renderCalendar, assets: renderAssets, pm: renderPm, repairs: () => renderRepairs(false), myrepairs: () => renderRepairs(true), users: renderUsers, categories: renderCategories, branches: renderBranches, profile: renderProfile, new: renderNewRepair, reports: REPORT_ROLES.includes(state.user.role) ? renderReports : renderDashboard }[state.page] || renderDashboard)(); renderChrome(); }
   function heading(title, subtitle, actions = '') { return `<div class="page-heading"><div><span class="eyebrow">${state.user.role === 'User' ? 'พื้นที่ผู้แจ้ง' : 'ศูนย์ควบคุมงานซ่อม'}</span><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${actions}</div></div>`; }
   function statCard(label, value, icon, color, foot) { return `<div class="stat-card"><div class="stat-top"><span class="stat-label">${label}</span><span class="stat-icon ${color}"><i class="fa-solid ${icon}"></i></span></div><div class="stat-value">${value}</div><div class="stat-foot">${foot || 'ข้อมูลในระบบ'}</div></div>`; }
   function renderDashboard() {
@@ -127,24 +127,30 @@
   }
   const assetOptionValue = a => `${a.assetId} · ${a.assetName}`;
   function loadAssetLookup() { return state.assetLookup = state.assetLookup || gas('lookupAssets', state.token).catch(e => { state.assetLookup = null; throw e; }); }
+  // Wires a text input + datalist to the asset list; the hidden input gets the chosen assetId, and free text that matches nothing blocks submit.
+  function bindAssetPicker(query, list, hidden, assets, onPick) {
+    list.innerHTML = assets.map(a => `<option value="${esc(assetOptionValue(a))}" label="${esc([a.assetType, a.brand, a.model, a.serialNo && 'S/N ' + a.serialNo, a.currentUser].filter(Boolean).join(' · '))}"></option>`).join('');
+    const pick = () => {
+      const text = query.value.trim(), asset = assets.find(a => assetOptionValue(a) === text || a.assetId.toLowerCase() === text.toLowerCase());
+      hidden.value = asset ? asset.assetId : '';
+      query.setCustomValidity(text && !asset ? 'เลือกอุปกรณ์จากรายการ หรือเว้นว่างไว้' : '');
+      onPick(asset);
+    };
+    query.addEventListener('input', pick); query.addEventListener('change', pick);
+  }
   async function setupAssetPicker() {
-    const query = $('#assetQuery'), list = $('#assetOptions'), info = $('#assetInfo'), form = $('#repairForm');
+    const query = $('#assetQuery'), info = $('#assetInfo'), form = $('#repairForm');
     let assets;
     try { assets = await loadAssetLookup(); } catch (e) { assets = []; }
     if (!query || !document.body.contains(query)) return;
     if (!assets.length) { query.closest('.form-field').hidden = true; return; }
-    list.innerHTML = assets.map(a => `<option value="${esc(assetOptionValue(a))}" label="${esc([a.assetType, a.brand, a.model, a.serialNo && 'S/N ' + a.serialNo, a.currentUser].filter(Boolean).join(' · '))}"></option>`).join('');
-    const pick = () => {
-      const text = query.value.trim(), asset = assets.find(a => assetOptionValue(a) === text || a.assetId.toLowerCase() === text.toLowerCase());
-      form.elements.assetId.value = asset ? asset.assetId : '';
-      query.setCustomValidity(text && !asset ? 'เลือกอุปกรณ์จากรายการ หรือเว้นว่างไว้' : '');
+    bindAssetPicker(query, $('#assetOptions'), form.elements.assetId, assets, asset => {
       info.hidden = !asset;
       if (!asset) return;
       info.innerHTML = `<b>${esc(asset.assetType)} ${esc([asset.brand, asset.model].filter(Boolean).join(' '))}</b><span>${esc([asset.serialNo && 'S/N ' + asset.serialNo, asset.currentUser && 'ผู้ใช้ ' + asset.currentUser, asset.department].filter(Boolean).join(' · '))}</span>`;
       if (!form.elements.location.value && (asset.location || asset.hostName)) form.elements.location.value = asset.location || asset.hostName;
       if (asset.branch && form.elements.branch.value !== asset.branch && [...form.elements.branch.options].some(o => o.value === asset.branch)) { form.elements.branch.value = asset.branch; form.elements.branch.dispatchEvent(new Event('change')); }
-    };
-    query.addEventListener('input', pick); query.addEventListener('change', pick);
+    });
   }
   async function loadAssetHistory(assetId) {
     const body = $('#modalRoot .modal-body'); if (!body) return;
@@ -156,6 +162,54 @@
     host.className = '';
     host.innerHTML = rows.length ? `<ul class="asset-history-list">${rows.map(r => `<li data-repair="${esc(r.repairId)}"><span class="ticket">${esc(r.ticketNo)}</span><span>${dateFmt(r.createdAt)} · ${esc(r.title)}</span>${statusBadge(r.status)}${r.approvedAmount !== '' && r.approvedAmount != null ? `<b>${money(r.approvedAmount)} บาท</b>` : ''}</li>`).join('')}</ul><div class="asset-history-total">${rows.length} งาน · ค่าใช้จ่ายรวม ${money(total)} บาท</div>` : '<div class="muted">ยังไม่มีงานซ่อมของอุปกรณ์นี้</div>';
     host.addEventListener('click', e => { const li = e.target.closest('[data-repair]'); if (li) viewRepair(li.dataset.repair); });
+  }
+  const PM_UNIT_LABEL = { day: 'วัน', week: 'สัปดาห์', month: 'เดือน' };
+  const pmFrequency = p => `ทุก ${p.every} ${PM_UNIT_LABEL[p.unit] || p.unit}`;
+  async function loadPm() { state.pm = await gas('listPmData', state.token); }
+  async function renderPm() {
+    $('#pageContent').innerHTML = heading('แผนบำรุงรักษา (PM)', 'แผนตรวจเช็คอุปกรณ์ตามรอบ และรายการตรวจของแต่ละประเภท') + '<section class="panel"><div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i><b>กำลังโหลดแผน...</b></div></section>';
+    if (!state.pm) { try { await loadPm(); } catch (e) { errorAlert(e); return; } }
+    if (state.page !== 'pm') return;
+    const admin = state.user.role === 'Admin', tab = state.pmTab || 'plans', { plans, checkTypes, today } = state.pm;
+    const actions = admin ? (tab === 'plans' ? '<button class="btn btn-primary" id="pmAdd"><i class="fa-solid fa-plus"></i> เพิ่มแผน</button>' : '<button class="btn btn-primary" id="pmAdd"><i class="fa-solid fa-plus"></i> เพิ่มประเภทการตรวจ</button>') : '';
+    const tabs = `<div class="pm-tabs">${[['plans', 'แผน PM', plans.length], ['types', 'ประเภทการตรวจเช็ค', checkTypes.filter(t => t.active).length]].map(([k, label, n]) => `<button class="pm-tab ${tab === k ? 'active' : ''}" data-pm-tab="${k}">${label} <span>${n}</span></button>`).join('')}</div>`;
+    if (tab === 'types') {
+      const used = id => plans.filter(p => p.active && p.checkTypeId === id).length;
+      $('#pageContent').innerHTML = heading('แผนบำรุงรักษา (PM)', 'แผนตรวจเช็คอุปกรณ์ตามรอบ และรายการตรวจของแต่ละประเภท', actions) + tabs + `<div class="pm-type-grid">${checkTypes.length ? checkTypes.map(t => `<section class="panel pm-type ${t.active ? '' : 'inactive'} ${admin ? 'clickable' : ''}" data-type="${esc(t.checkTypeId)}"><div class="panel-title">${esc(t.name)}${t.active ? '' : ' <span class="asset-badge gray">ปิดใช้งาน</span>'}</div><ul>${t.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul><div class="sub-cell">${t.items.length} ข้อ · ใช้ใน ${used(t.checkTypeId)} แผน</div></section>`).join('') : '<section class="panel"><div class="empty-state"><i class="fa-solid fa-list-check"></i><b>ยังไม่มีประเภทการตรวจเช็ค</b></div></section>'}</div>`;
+      if (admin) { $('#pmAdd').addEventListener('click', () => checkTypeModal(null)); $$('.pm-type').forEach(el => el.addEventListener('click', () => checkTypeModal(checkTypes.find(t => t.checkTypeId === el.dataset.type)))); }
+    } else {
+      const assignees = [...new Map(plans.map(p => [p.assigneeId, p.assigneeName])).entries()];
+      $('#pageContent').innerHTML = heading('แผนบำรุงรักษา (PM)', 'แผนตรวจเช็คอุปกรณ์ตามรอบ และรายการตรวจของแต่ละประเภท', actions) + tabs + `<section class="panel" style="padding:0;overflow:hidden"><div class="filter-bar"><div class="searchbox"><i class="fa-solid fa-magnifying-glass"></i><input id="pmSearch" placeholder="ค้นหาทรัพย์สิน"></div><select class="filter-select" id="pmType"><option value="">ทุกประเภทการตรวจ</option>${checkTypes.map(t => `<option value="${esc(t.checkTypeId)}">${esc(t.name)}</option>`).join('')}</select><select class="filter-select" id="pmAssignee"><option value="">ทุกผู้รับผิดชอบ</option>${assignees.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select></div><div id="pmTableHost"></div><div class="table-footer"><span id="pmCount"></span></div></section>`;
+      const apply = () => {
+        const q = $('#pmSearch').value.trim().toLowerCase(), type = $('#pmType').value, who = $('#pmAssignee').value;
+        const rows = plans.filter(p => (!q || p.assetLabel.toLowerCase().includes(q)) && (!type || p.checkTypeId === type) && (!who || p.assigneeId === who)).sort((a, b) => (b.active - a.active) || String(a.nextDue).localeCompare(String(b.nextDue)));
+        $('#pmTableHost').innerHTML = rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>ทรัพย์สิน</th><th>ประเภทการตรวจ</th><th>ผู้รับผิดชอบ</th><th>ความถี่</th><th>รอบถัดไป</th><th>สถานะ</th></tr></thead><tbody>${rows.map(p => `<tr class="${admin ? 'asset-row' : ''}" data-plan="${esc(p.planId)}"><td><div class="problem-name">${esc(p.assetLabel)}</div>${p.assetStatus === 'DISPOSED' ? '<span class="asset-badge gray">อุปกรณ์เลิกใช้แล้ว</span>' : ''}</td><td>${esc(p.checkTypeName)}</td><td>${esc(p.assigneeName || '—')}</td><td>${pmFrequency(p)}<div class="sub-cell">เริ่ม ${dateFmt(p.startDate)}</div></td><td>${p.nextDue ? `${dateFmt(p.nextDue)}${p.nextDue === today ? ' <span class="asset-badge amber">วันนี้</span>' : ''}` : '—'}</td><td>${p.active ? '<span class="asset-badge green">ใช้งาน</span>' : '<span class="asset-badge gray">พักไว้</span>'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><i class="fa-solid fa-clipboard-check"></i><b>${plans.length ? 'ไม่พบแผนตามเงื่อนไข' : 'ยังไม่มีแผนบำรุงรักษา'}</b><p>${admin && !plans.length ? 'เพิ่มแผนเพื่อกำหนดรอบตรวจเช็คของแต่ละอุปกรณ์' : ''}</p></div>`;
+        $('#pmCount').textContent = rows.length + ' แผน';
+      };
+      ['pmSearch', 'pmType', 'pmAssignee'].forEach(id => $('#' + id).addEventListener(id === 'pmSearch' ? 'input' : 'change', apply));
+      if (admin) { $('#pmAdd').addEventListener('click', () => planModal(null)); $('#pmTableHost').addEventListener('click', e => { const row = e.target.closest('[data-plan]'); if (row) planModal(plans.find(p => p.planId === row.dataset.plan)); }); }
+      apply();
+    }
+    $$('[data-pm-tab]').forEach(b => b.addEventListener('click', () => { state.pmTab = b.dataset.pmTab; renderPm(); }));
+  }
+  async function savePm(method, data, done) {
+    showLoading(true, 'กำลังบันทึก...');
+    try { await gas(method, state.token, data); await loadPm(); closeModal(); renderPage(); alertToast('success', done); } catch (e) { errorAlert(e); } finally { showLoading(false); }
+  }
+  function checkTypeModal(type) {
+    openModal(type ? 'แก้ไขประเภทการตรวจเช็ค' : 'เพิ่มประเภทการตรวจเช็ค', 'รายการตรวจหนึ่งข้อต่อหนึ่งบรรทัด', `<form id="checkTypeForm"><label class="form-field">ชื่อประเภท <span class="required">*</span><input class="form-control" name="name" maxlength="80" required value="${esc(type?.name || '')}"></label><label class="form-field">รายการตรวจ <span class="required">*</span><textarea class="form-control pm-items" name="items" required placeholder="ทำความสะอาดเครื่อง&#10;ตรวจพื้นที่ดิสก์">${esc((type?.items || []).join('\n'))}</textarea></label>${type ? `<label class="pm-check"><input type="checkbox" name="active" ${type.active ? 'checked' : ''}> เปิดใช้งาน</label>` : ''}</form>`, '<button class="btn btn-secondary" data-action="modal-close">ยกเลิก</button><button class="btn btn-primary" id="checkTypeSave">บันทึกข้อมูล</button>');
+    $('#checkTypeSave').addEventListener('click', () => { const f = $('#checkTypeForm'); if (!f.reportValidity()) return; savePm('saveCheckType', { checkTypeId: type?.checkTypeId, name: f.elements.name.value, items: f.elements.items.value.split('\n'), active: type ? f.elements.active.checked : true }, 'บันทึกประเภทการตรวจแล้ว'); });
+  }
+  async function planModal(plan) {
+    const types = state.pm.checkTypes.filter(t => t.active || t.checkTypeId === plan?.checkTypeId), staff = (state.data.users || []).filter(u => ['Admin', 'Officer', 'Technician'].includes(u.role));
+    openModal(plan ? 'แก้ไขแผนบำรุงรักษา' : 'เพิ่มแผนบำรุงรักษา', 'กำหนดอุปกรณ์ รายการตรวจ ผู้รับผิดชอบ และรอบการตรวจ', `<form id="planForm"><label class="form-field">ทรัพย์สิน <span class="required">*</span><input class="form-control" id="planAssetQuery" list="planAssetOptions" autocomplete="off" required placeholder="พิมพ์รหัส AST ชื่อเครื่อง หรือ S/N"><datalist id="planAssetOptions"></datalist><input type="hidden" name="assetId"></label><div class="modal-grid"><label class="form-field">ประเภทการตรวจเช็ค <span class="required">*</span><select class="form-control" name="checkTypeId" required><option value="">เลือกประเภท</option>${types.map(t => `<option value="${esc(t.checkTypeId)}" ${plan?.checkTypeId === t.checkTypeId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><label class="form-field">ผู้รับผิดชอบ <span class="required">*</span><select class="form-control" name="assigneeId" required><option value="">เลือกผู้รับผิดชอบ</option>${staff.map(u => `<option value="${esc(u.userId)}" ${plan?.assigneeId === u.userId ? 'selected' : ''}>${esc(u.fullName)} (${esc(u.role)})</option>`).join('')}</select></label><div class="form-field">ความถี่ <span class="required">*</span><div class="pm-frequency"><span>ทุก</span><input class="form-control" type="number" name="every" min="1" max="365" required value="${esc(plan?.every || 1)}"><select class="form-control" name="unit">${Object.entries(PM_UNIT_LABEL).map(([k, v]) => `<option value="${k}" ${(plan?.unit || 'month') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div><label class="form-field">วันเริ่มแผน <span class="required">*</span><input class="form-control" type="date" name="startDate" required value="${esc(plan?.startDate || localIsoDate(new Date()))}"></label><label class="form-field span-2">หมายเหตุ<input class="form-control" name="note" value="${esc(plan?.note || '')}"></label></div>${plan ? `<label class="pm-check"><input type="checkbox" name="active" ${plan.active ? 'checked' : ''}> ใช้งานแผนนี้ (ยกเลิกเพื่อพักแผน)</label>` : ''}</form>`, '<button class="btn btn-secondary" data-action="modal-close">ยกเลิก</button><button class="btn btn-primary" id="planSave">บันทึกแผน</button>', true);
+    const form = $('#planForm'), query = $('#planAssetQuery');
+    $('#planSave').addEventListener('click', () => { if (!form.reportValidity()) return; const d = Object.fromEntries(new FormData(form).entries()); savePm('savePlan', { ...d, planId: plan?.planId, every: Number(d.every), active: plan ? form.elements.active.checked : true }, 'บันทึกแผนแล้ว'); });
+    let assets = [];
+    try { assets = await loadAssetLookup(); } catch (e) { errorAlert(e); }
+    if (!document.body.contains(query)) return;
+    bindAssetPicker(query, $('#planAssetOptions'), form.elements.assetId, assets, () => {});
+    if (plan) { const a = assets.find(x => x.assetId === plan.assetId); query.value = a ? assetOptionValue(a) : plan.assetId; form.elements.assetId.value = plan.assetId; }
   }
   async function loadOlderRepairs() { showLoading(true, 'กำลังโหลดงานเก่า...'); try { state.data.repairs = await gas('listRepairs', state.token, '', ''); state.data.olderCount = 0; renderPage(); } catch (e) { errorAlert(e); } finally { showLoading(false); } }
   function renderRepairs(mine) {

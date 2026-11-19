@@ -2,7 +2,7 @@
 const APP = Object.freeze({
   name: 'Repair Desk',
   version: '1.0.0',
-  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters', assets: 'Assets', assetTypes: 'AssetTypes' },
+  sheets: { users: 'Users', repairs: 'Repairs', categories: 'Categories', branches: 'Branches', sessions: 'Sessions', counters: 'Counters', assets: 'Assets', assetTypes: 'AssetTypes', checkTypes: 'CheckTypes', plans: 'MaintenancePlans' },
   roles: ['Admin', 'User', 'Officer', 'Technician', 'Director'],
   statuses: ['รอรับงาน', 'กำลังซ่อม', 'เสร็จสิ้น', 'ยกเลิก'],
   initialCategories: [
@@ -40,7 +40,9 @@ function setup_() {
     [APP.sheets.sessions, ['tokenHash','userId','expiresAt']],
     [APP.sheets.counters, ['year','lastNumber']],
     [APP.sheets.assets, ['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']],
-    [APP.sheets.assetTypes, ['typeId','name','active','createdAt']]
+    [APP.sheets.assetTypes, ['typeId','name','active','createdAt']],
+    [APP.sheets.checkTypes, ['checkTypeId','name','itemsJson','active','createdAt']],
+    [APP.sheets.plans, ['planId','assetId','checkTypeId','assigneeId','unit','every','startDate','note','active','createdAt','updatedAt']]
   ];
   specs.forEach(([name, headers]) => {
     let sh = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -54,6 +56,8 @@ function setup_() {
   migrateLegacyRepairStatuses_();
   const cats = ss.getSheetByName(APP.sheets.categories);
   const types = ss.getSheetByName(APP.sheets.assetTypes);
+  const checkTypes = ss.getSheetByName(APP.sheets.checkTypes);
+  if (checkTypes.getLastRow() < 2) PM_INITIAL_CHECK_TYPES.forEach(([name, items]) => checkTypes.appendRow([Utilities.getUuid(), name, JSON.stringify(items), true, new Date()]));
   if (types.getLastRow() < 2) ASSET_INITIAL_TYPES.forEach(name => types.appendRow([Utilities.getUuid(), name, true, new Date()]));
   if (cats.getLastRow() < 2) APP.initialCategories.forEach(c => cats.appendRow([Utilities.getUuid(), c[0], c[1], c[2], c[3], new Date()]));
   let folderId = props.getProperty('UPLOAD_FOLDER_ID');
