@@ -29,6 +29,11 @@ window.runAudit = async function () {
     if (page === 'reports') for (const t of ['pm', 'assets']) { document.querySelector(`[data-report-tab=${t}]`).click(); await wait(300); check('reports/' + t, document.getElementById('appShell')); }
     if (page === 'pm') { document.querySelector('[data-pm-tab=types]').click(); await wait(200); check('pm/types', document.getElementById('appShell')); state.pmTab = 'plans'; }
   }
+  if (state.user.role !== 'User') {
+    const shown = [], real = window.errorAlert; window.errorAlert = e => shown.push(String(e && e.message || e)); window.stubLatency = 400;
+    await go('calendar', 100); await go('dashboard', 800);
+    window.errorAlert = real; window.stubLatency = 0; shown.forEach(m => findings.push('calendar left before its data arrived: ' + m));
+  }
   const modals = state.user.role === 'User' ? [['repair detail', () => { viewRepair('r1'); }]] : [
     ['repair detail', () => viewRepair('r1')], ['asset modal', async () => { state.page = 'assets'; renderPage(); await wait(300); assetModal(state.assets[0]); await wait(300); }],
     ['plan modal', async () => { state.page = 'pm'; renderPage(); await wait(300); planModal(state.pm.plans[0]); await wait(300); }], ['user modal', () => userModal(state.data.users[2])],

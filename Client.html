@@ -100,7 +100,7 @@
         events: (info, success, failure) => {
           const from = localIsoDate(info.start), to = localIsoDate(new Date(info.end.getTime() - 1)), key = from + '|' + to;
           if (!cache[key]) cache[key] = gas('getCalendarData', state.token, from, to).then(d => { d.pm.forEach(o => { o.items = d.checkItems[o.checkTypeId] || []; }); return d; }).catch(e => { delete cache[key]; throw e; });
-          cache[key].then(data => { cacheRepairs(data.repairs); fillAssignees(data.pm); state.calData = data; success(calendarEvents(data)); }).catch(e => { failure(e); errorAlert(e); });
+          cache[key].then(data => { if (!host.isConnected) return; cacheRepairs(data.repairs); fillAssignees(data.pm); state.calData = data; success(calendarEvents(data)); }).catch(e => { if (!host.isConnected) return; failure(e); errorAlert(e); });
         },
         eventClick: info => {
           info.jsEvent.preventDefault(); const [kind, key] = [info.event.id.slice(0, 1), info.event.id.slice(2)];
