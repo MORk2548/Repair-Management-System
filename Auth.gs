@@ -21,6 +21,7 @@ function pruneExpiredSessions_() {
   if(!removed)return 0;
   sh.getRange(2,1,values.length-1,width).clearContent();
   if(keep.length)sh.getRange(2,1,keep.length,width).setValues(keep);
+  markWritten_('sessions');
   return removed;
 }
 function getSession(token) {
@@ -33,7 +34,7 @@ function getSession(token) {
 function logout(token) {
   if(!token)return true;
   const hash=hashPassword_(String(token),'session');
-  withSessionsLock_(()=>{const sh=sheet_('sessions'), data=sh.getDataRange().getValues();for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);});
+  withSessionsLock_(()=>{const sh=sheet_('sessions'), data=sh.getDataRange().getValues();for(let i=data.length-1;i>0;i--)if(String(data[i][0])===hash)sh.deleteRow(i+1);markWritten_('sessions');});
   return true;
 }
 function requireUser_(token, roles) {

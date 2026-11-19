@@ -4,7 +4,7 @@ function getAppData(token) {
   let repairs=rows_('repairs');
   if(user.role==='User')repairs=repairs.filter(r=>String(r.reporterId)===String(user.userId));
   const branches=branchOptions_();
-  return jsonSafe_({user,categories,branches,repairs:repairs.map(r=>({...r,files:parseJson_(r.filesJson,[]),history:parseJson_(r.historyJson,[])})),users:user.role==='Admin'?listUsers(token):[]});
+  return jsonSafe_({user,categories,branches,repairs:repairs.map(({filesJson,historyJson,...r})=>({...r,files:parseJson_(filesJson,[]),history:parseJson_(historyJson,[])})),users:user.role==='Admin'?listUsers(token):[]});
 }
 function branchOptions_() {
   const options=rows_('branches').filter(b=>b.active===true||String(b.active)==='TRUE').map(b=>({branchId:b.branchId,name:String(b.name)}));
@@ -100,7 +100,7 @@ function updateRepairStatus(token,repairId,action,data) {
   const tr=transitions[action];if(!tr||tr.roles.indexOf(user.role)<0)throw new Error('คุณไม่มีสิทธิ์เปลี่ยนสถานะนี้');
   const lock=LockService.getScriptLock();lock.waitLock(10000);let changedRepair=null;
   try {
-    const repair=rows_('repairs').find(r=>String(r.repairId)===String(repairId));
+    const repair=freshRows_('repairs').find(r=>String(r.repairId)===String(repairId));
     if(!repair)throw new Error('ไม่พบรายการแจ้งซ่อม');
     if(tr.from.indexOf(repair.status)<0)throw new Error('สถานะรายการเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลใหม่');
     const patch={status:tr.to,updatedAt:new Date()}, note=String(data.note||'').trim();
@@ -117,7 +117,7 @@ function defaultActionNote_(a){return {accept:'ช่างรับงาน',c
 function cancelMyRepair(token,repairId) {
   const user=requireUser_(token,['User']),lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
-    const repair=rows_('repairs').find(r=>String(r.repairId)===String(repairId));
+    const repair=freshRows_('repairs').find(r=>String(r.repairId)===String(repairId));
     if(!repair||String(repair.reporterId)!==String(user.userId))throw new Error('ไม่พบรายการแจ้งซ่อม');
     if(['รอรับงาน','รอประเมิน','รออนุมัติ'].indexOf(repair.status)<0)throw new Error('รายการนี้เริ่มดำเนินการแล้ว ไม่สามารถยกเลิกได้');
     const history=parseJson_(repair.historyJson,[]);history.push({at:new Date().toISOString(),status:'ยกเลิก',by:user.fullName,note:'ผู้แจ้งยกเลิกรายการ'});

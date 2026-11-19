@@ -70,10 +70,14 @@ function setup_() {
   return result;
 }
 
+// Each google.script.run call is a fresh execution, so these caches live for one request only.
+let spreadsheet_ = null;
+const rowsCache_ = {};
 function getSpreadsheet_() {
+  if (spreadsheet_) return spreadsheet_;
   const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   if (!id) throw new Error('ยังไม่ได้ตั้งค่าฐานข้อมูล กรุณารัน setup_() จาก Apps Script Editor ก่อน');
-  return SpreadsheetApp.openById(id);
+  return spreadsheet_ = SpreadsheetApp.openById(id);
 }
 function sheet_(key) { return getSpreadsheet_().getSheetByName(APP.sheets[key]); }
 function migrateLegacyRepairStatuses_() {
@@ -81,28 +85,34 @@ function migrateLegacyRepairStatuses_() {
   if(values.length<2)return;
   const statusCol=values[0].indexOf('status');if(statusCol<0)return;
   for(let i=1;i<values.length;i++)if(['รอประเมิน','รออนุมัติ'].includes(String(values[i][statusCol])))sh.getRange(i+1,statusCol+1).setValue('รอรับงาน');
+  markWritten_('repairs');
 }
 function rows_(key) {
-  const sh = sheet_(key), values = sh.getDataRange().getValues();
-  if (values.length < 2) return [];
-  const headers = values.shift();
-  return values.map(row => Object.fromEntries(headers.map((h,i) => [h, row[i]])));
+  if (!rowsCache_[key]) {
+    const values = sheet_(key).getDataRange().getValues(), headers = values.shift() || [];
+    rowsCache_[key] = values.map(row => Object.fromEntries(headers.map((h,i) => [h, row[i]])));
+  }
+  return rowsCache_[key].map(o => Object.assign({}, o));
 }
+/** Reread inside a lock: a cached read taken before the lock may predate another request's write. */
+function freshRows_(key) { markWritten_(key); return rows_(key); }
+function markWritten_(key) { delete rowsCache_[key]; }
 function appendObject_(key, obj) {
   const sh = sheet_(key), headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   sh.appendRow(headers.map(h => obj[h] === undefined ? '' : obj[h]));
+  markWritten_(key);
   return sh.getLastRow();
 }
 function updateObject_(key, idField, id, patch) {
   const sh = sheet_(key), values = sh.getDataRange().getValues(), headers = values[0], idCol = headers.indexOf(idField);
   for (let i=1;i<values.length;i++) if (String(values[i][idCol]) === String(id)) {
-    Object.keys(patch).forEach(k => { const c=headers.indexOf(k); if (c >= 0) sh.getRange(i+1,c+1).setValue(patch[k]); }); return true;
+    Object.keys(patch).forEach(k => { const c=headers.indexOf(k); if (c >= 0) sh.getRange(i+1,c+1).setValue(patch[k]); }); markWritten_(key); return true;
   }
   return false;
 }
 function deleteObject_(key, idField, id) {
   const sh=sheet_(key), values=sh.getDataRange().getValues(), col=values[0].indexOf(idField);
-  for(let i=1;i<values.length;i++) if(String(values[i][col])===String(id)){sh.deleteRow(i+1);return true;} return false;
+  for(let i=1;i<values.length;i++) if(String(values[i][col])===String(id)){sh.deleteRow(i+1);markWritten_(key);return true;} return false;
 }
 function hashPassword_(password, salt) {
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + password, Utilities.Charset.UTF_8));
