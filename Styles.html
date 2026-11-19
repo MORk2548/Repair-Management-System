@@ -1887,4 +1887,22 @@
         .nr-form .modal-grid { grid-template-columns: 1fr }
         .nr-form .modal-grid .form-field { grid-column: auto }
     }
+
+    .cal-panel { --fc-border-color: var(--line); --fc-button-bg-color: #fff; --fc-button-border-color: #e3e7ee; --fc-button-text-color: #334155; --fc-button-hover-bg-color: #f5f8ff; --fc-button-hover-border-color: #b8cdf5; --fc-button-active-bg-color: var(--blue); --fc-button-active-border-color: var(--blue); --fc-today-bg-color: #eff6ff; --fc-event-border-color: transparent; font-size: 12px }
+    .cal-panel .fc .fc-button { color: var(--fc-button-text-color); font-size: 12px; border-radius: 8px; box-shadow: none; text-transform: none }
+    .cal-panel .fc .fc-button-primary.fc-button-active:not(:disabled) { color: #fff }
+    .cal-panel .fc .fc-toolbar-title { font-size: 18px; font-weight: 600 }
+    .cal-panel .fc-event { cursor: pointer; font-size: 11px; padding: 1px 3px }
+    .cal-panel .fc-daygrid-event { white-space: normal }
+    .cal-panel .fc-col-header-cell-cushion, .cal-panel .fc-daygrid-day-number { color: var(--ink); text-decoration: none }
+    .cal-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px }
+    .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-left: auto; font-size: 11px; color: var(--muted) }
+    .cal-legend span { display: inline-flex; align-items: center; gap: 5px }
+    .cal-legend i { width: 10px; height: 10px; border-radius: 3px }
+
+    @media(max-width:700px) {
+        .cal-legend { margin-left: 0 }
+        .cal-panel .fc .fc-toolbar { flex-wrap: wrap; gap: 8px }
+        .cal-panel .fc .fc-toolbar-title { font-size: 15px }
+    }
 </style>
