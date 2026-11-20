@@ -36,7 +36,7 @@ window.runAudit = async function () {
   }
   const reachable = async label => { const sb = document.getElementById('sidebar'), out = document.querySelector('.logout-button'); sb.scrollTop = sb.scrollHeight; await wait(50); if (out.getBoundingClientRect().bottom > innerHeight + 1) findings.push(label + ': logout button below the screen and the menu cannot scroll to it'); sb.scrollTop = 0; };
   if (innerWidth > 950) await reachable('sidebar');
-  const modals = state.user.role === 'User' ? [['repair detail', () => { viewRepair('r1'); }]] : [
+  const modals = state.user.role === 'User' ? [['repair detail', () => { viewRepair('r1'); }], ['reopen form', async () => { const r = state.data.repairs.find(x => x.canRespond); if (!r) { findings.push('stub has no job awaiting confirmation'); return; } viewRepair(r.repairId); await wait(100); document.querySelector('[data-action="completion-reopen"]').click(); }]] : [
     ['repair detail', () => viewRepair('r1')], ['asset modal', async () => { state.page = 'assets'; renderPage(); await wait(300); assetModal(state.assets[0]); await wait(300); }],
     ['plan modal', async () => { state.page = 'pm'; renderPage(); await wait(300); planModal(state.pm.plans[0]); await wait(300); }], ['user modal', () => userModal(state.data.users[2])],
     ['pm record', async () => { state.page = 'calendar'; renderPage(); await wait(2500); pmOccurrenceModal(state.calData.pm[0]); await wait(200); const f = document.querySelector('#inspectForm'); if (f) { f.elements.r1.click(); await wait(50); } }],

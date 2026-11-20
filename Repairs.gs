@@ -6,7 +6,16 @@ function visibleRepairs_(user) {
   const repairs=rows_('repairs');
   return user.role==='User'?repairs.filter(r=>String(r.reporterId)===String(user.userId)):repairs;
 }
-function repairView_({filesJson,afterFilesJson,historyJson,...r}) { return {...r,files:parseJson_(filesJson,[]),afterFiles:parseJson_(afterFilesJson,[]),history:parseJson_(historyJson,[])}; }
+function repairView_(row) { const {filesJson,afterFilesJson,historyJson,...r}=row; return {...r,files:parseJson_(filesJson,[]),afterFiles:parseJson_(afterFilesJson,[]),history:parseJson_(historyJson,[]),canRespond:completionState_(row).canRespond}; }
+const RESPOND_DAYS=7;
+/** A completed job waits for its reporter for RESPOND_DAYS after the latest completion; a confirm entry after it, or the deadline passing, closes the window. */
+function completionState_(repair) {
+  if(repair.status!=='เสร็จสิ้น')return {canRespond:false};
+  const history=parseJson_(repair.historyJson,[]);let i=history.length-1;
+  while(i>=0&&!(history[i].status==='เสร็จสิ้น'&&!history[i].confirmed))i--;
+  const completedAt=new Date(i>=0?history[i].at:repair.updatedAt).getTime(), confirmed=history.slice(i+1).some(h=>h.confirmed);
+  return {canRespond:!confirmed&&Date.now()-completedAt<=RESPOND_DAYS*864e5};
+}
 /** Sends open jobs and jobs closed in the last RECENT_DAYS; older ones load on demand through listRepairs. */
 function getAppData(token) {
   const user=requireUser_(token), categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE');
@@ -39,13 +48,13 @@ function sendRepairNotification_(recipients,eventType,repair) {
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){summary.missing++;return;}
     if(!unique.has(email.toLowerCase()))unique.set(email.toLowerCase(),email);
   });
-  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'},assigned:{subject:'มอบหมายงานซ่อม ',heading:'คุณได้รับมอบหมายงานซ่อม',intro:'เจ้าหน้าที่มอบหมายงานนี้ให้คุณดำเนินการ',button:'เปิดงานซ่อม'},opened:{subject:'เปิดงานแจ้งซ่อมให้คุณแล้ว ',heading:'เจ้าหน้าที่เปิดงานแจ้งซ่อมให้คุณแล้ว',intro:'เจ้าหน้าที่บันทึกปัญหาที่คุณแจ้งเข้าระบบแล้ว ติดตามสถานะได้จากเมนูรายการของฉัน',button:'ติดตามสถานะงาน'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
+  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว กรุณาตรวจและกดยืนยันผลในระบบภายใน 7 วัน หากยังพบปัญหาให้กด "ยังไม่หาย"',button:'เปิดรายละเอียดงาน'},assigned:{subject:'มอบหมายงานซ่อม ',heading:'คุณได้รับมอบหมายงานซ่อม',intro:'เจ้าหน้าที่มอบหมายงานนี้ให้คุณดำเนินการ',button:'เปิดงานซ่อม'},reopened:{subject:'ผู้แจ้งขอเปิดงานใหม่ ',heading:'ผู้แจ้งแจ้งว่าปัญหายังไม่หาย',intro:'ผู้แจ้งตรวจแล้วพบว่าปัญหายังไม่หาย งานกลับมาอยู่ในสถานะกำลังซ่อม',button:'เปิดงานซ่อม'},opened:{subject:'เปิดงานแจ้งซ่อมให้คุณแล้ว ',heading:'เจ้าหน้าที่เปิดงานแจ้งซ่อมให้คุณแล้ว',intro:'เจ้าหน้าที่บันทึกปัญหาที่คุณแจ้งเข้าระบบแล้ว ติดตามสถานะได้จากเมนูรายการของฉัน',button:'ติดตามสถานะงาน'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
   const subject=copy.subject+repair.ticketNo;
   const escapeHtml=value=>String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const appUrl=ScriptApp.getService().getUrl(), urgency=String(repair.urgency||'ปกติ');
   const urgencyColors={ด่วน:{bg:'#FEE2E2',fg:'#B91C1C'},ปกติ:{bg:'#DBEAFE',fg:'#1D4ED8'},ต่ำ:{bg:'#DCFCE7',fg:'#15803D'}};
   const urgencyColor=urgencyColors[urgency]||urgencyColors.ปกติ;
-  const fields=[['อาการ / ปัญหา',repair.title],['อุปกรณ์',repair.assetLabel],['สาขา',repair.branch],['สถานที่',repair.location],['ผู้แจ้ง',repair.reporterName],['ช่างผู้รับงาน',repair.assigneeName],['หมายเหตุจากเจ้าหน้าที่',repair.staffNote]];
+  const fields=[['อาการ / ปัญหา',repair.title],['อุปกรณ์',repair.assetLabel],['สาขา',repair.branch],['สถานที่',repair.location],['ผู้แจ้ง',repair.reporterName],['ช่างผู้รับงาน',repair.assigneeName],['หมายเหตุจากเจ้าหน้าที่',repair.staffNote],['เหตุผลจากผู้แจ้ง',repair.reporterNote]];
   const detailRows=fields.filter(([,value])=>value).map(([label,value])=>'<tr><td style="padding:11px 0;color:#64748B;font-size:13px;vertical-align:top;width:122px">'+escapeHtml(label)+'</td><td style="padding:11px 0;color:#172554;font-size:14px;font-weight:600;border-bottom:1px solid #E2E8F0">'+escapeHtml(value)+'</td></tr>').join('');
   const heading=copy.heading, intro=copy.intro;
   const body=[heading,'เลขที่: '+repair.ticketNo,...fields.filter(([,value])=>value).map(([label,value])=>label+': '+value),'ความเร่งด่วน: '+urgency,'สถานะ: '+repair.status,'เปิดระบบ: '+appUrl].join('\n');
@@ -161,6 +170,24 @@ function updateRepairStatus(token,repairId,action,data) {
   return result;
 }
 function defaultActionNote_(a){return {accept:'ช่างรับงาน',complete:'ปิดงานซ่อม',cancel:'ยกเลิกรายการ'}[a]||'';}
+const COMPLETION_RESPONSES={confirm:{to:'เสร็จสิ้น',note:()=>'ผู้แจ้งยืนยันว่าซ่อมเรียบร้อย',confirmed:true},reopen:{to:'กำลังซ่อม',note:reason=>'ผู้แจ้งขอเปิดงานใหม่: '+reason,needsReason:true}};
+/** The reporter accepts a completed job, or sends it back to its assignee with a reason. */
+function respondToCompletion(token,repairId,action,reason) {
+  const user=requireUser_(token,['User']), response=COMPLETION_RESPONSES[action];
+  if(!response)throw new Error('คำขอไม่ถูกต้อง');
+  reason=String(reason||'').trim();if(response.needsReason&&!reason)throw new Error('กรุณาระบุอาการที่ยังพบ');
+  const changed=withScriptLock_(()=>{
+    const repair=freshRows_('repairs').find(r=>String(r.repairId)===String(repairId));
+    if(!repair||String(repair.reporterId)!==String(user.userId))throw new Error('ไม่พบรายการแจ้งซ่อม');
+    if(!completionState_(repair).canRespond)throw new Error('รายการนี้ยืนยันผลไปแล้ว หรือพ้นกำหนด '+RESPOND_DAYS+' วันหลังปิดงาน');
+    const history=parseJson_(repair.historyJson,[]);history.push(Object.assign({at:new Date().toISOString(),status:response.to,by:user.fullName,note:response.note(reason)},response.confirmed?{confirmed:true}:{}));
+    const patch={historyJson:JSON.stringify(history)};if(response.to!==repair.status){patch.status=response.to;patch.updatedAt=new Date();}
+    updateObject_('repairs','repairId',repairId,patch);if(patch.status)syncAssetStatus_(repair.assetId);
+    return Object.assign({},repair,patch,{reporterNote:reason});
+  });
+  const assignee=action==='reopen'?rows_('users').find(u=>String(u.userId)===String(changed.assigneeId)):null;
+  return {notifications:assignee?notifySafely_(()=>sendRepairNotification_([assignee],'reopened',changed)):null};
+}
 function cancelMyRepair(token,repairId) {
   const user=requireUser_(token,['User']),lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
