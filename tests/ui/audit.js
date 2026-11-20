@@ -34,6 +34,8 @@ window.runAudit = async function () {
     await go('calendar', 100); await go('dashboard', 800);
     window.errorAlert = real; window.stubLatency = 0; shown.forEach(m => findings.push('calendar left before its data arrived: ' + m));
   }
+  const reachable = async label => { const sb = document.getElementById('sidebar'), out = document.querySelector('.logout-button'); sb.scrollTop = sb.scrollHeight; await wait(50); if (out.getBoundingClientRect().bottom > innerHeight + 1) findings.push(label + ': logout button below the screen and the menu cannot scroll to it'); sb.scrollTop = 0; };
+  if (innerWidth > 950) await reachable('sidebar');
   const modals = state.user.role === 'User' ? [['repair detail', () => { viewRepair('r1'); }]] : [
     ['repair detail', () => viewRepair('r1')], ['asset modal', async () => { state.page = 'assets'; renderPage(); await wait(300); assetModal(state.assets[0]); await wait(300); }],
     ['plan modal', async () => { state.page = 'pm'; renderPage(); await wait(300); planModal(state.pm.plans[0]); await wait(300); }], ['user modal', () => userModal(state.data.users[2])],
@@ -41,6 +43,6 @@ window.runAudit = async function () {
     ['pm done', async () => { pmOccurrenceModal(state.calData.pm.find(o => o.status === 'done')); }]];
   for (const [label, open] of modals) { closeModal(); await wait(100); await open(); await wait(400); check('modal ' + label, document.getElementById('modalRoot')); }
   closeModal();
-  if (innerWidth <= 950) { document.querySelector('[data-action="sidebar-toggle"]')?.click(); await wait(400); check('drawer open', document.getElementById('sidebar')); document.querySelector('[data-action="sidebar-close"]')?.click(); await wait(300); }
+  if (innerWidth <= 950) { document.querySelector('[data-action="sidebar-toggle"]')?.click(); await wait(400); check('drawer open', document.getElementById('sidebar')); await reachable('drawer open'); document.querySelector('[data-action="sidebar-close"]')?.click(); await wait(300); }
   return { vw, findings };
 };
