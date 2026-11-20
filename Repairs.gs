@@ -12,7 +12,7 @@ function getAppData(token) {
   const user=requireUser_(token), categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE');
   const all=visibleRepairs_(user), cutoff=Date.now()-RECENT_DAYS*24*60*60*1000;
   const recent=all.filter(r=>!CLOSED_STATUSES.includes(r.status)||new Date(r.updatedAt).getTime()>=cutoff);
-  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null,schema:user.role==='Admin'?schemaProblems_():[],staff:['Admin','Officer'].includes(user.role)?rows_('users').filter(u=>(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)).map(u=>({userId:u.userId,fullName:u.fullName,role:u.role,branch:u.branch||''})):[]});
+  return jsonSafe_({user,categories,branches:branchOptions_(),repairs:recent.map(repairView_),olderCount:all.length-recent.length,recentDays:RECENT_DAYS,users:user.role==='Admin'?listUsers(token):[],mailQuota:user.role==='Admin'?mailQuotaOrNull_():null,schema:user.role==='Admin'?schemaProblems_():[],reporters:['Admin','Officer'].includes(user.role)?rows_('users').filter(u=>u.active===true||String(u.active)==='TRUE').map(({userId,fullName,branch,department,role})=>({userId,fullName,branch,department,role})):[],staff:['Admin','Officer'].includes(user.role)?rows_('users').filter(u=>(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)).map(u=>({userId:u.userId,fullName:u.fullName,role:u.role,branch:u.branch||''})):[]});
 }
 /** Repairs created between from and to (yyyy-MM-dd, script timezone, inclusive); empty bounds are open. */
 function listRepairs(token,from,to) {
@@ -39,7 +39,7 @@ function sendRepairNotification_(recipients,eventType,repair) {
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){summary.missing++;return;}
     if(!unique.has(email.toLowerCase()))unique.set(email.toLowerCase(),email);
   });
-  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'},assigned:{subject:'มอบหมายงานซ่อม ',heading:'คุณได้รับมอบหมายงานซ่อม',intro:'เจ้าหน้าที่มอบหมายงานนี้ให้คุณดำเนินการ',button:'เปิดงานซ่อม'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
+  const copy={new:{subject:'มีงานแจ้งซ่อมใหม่ ',heading:'มีงานแจ้งซ่อมใหม่',intro:'มีรายการใหม่รอเจ้าหน้าที่รับงาน',button:'เปิดรายการแจ้งซ่อม'},accepted:{subject:'ช่างรับงานแล้ว ',heading:'ช่างรับงานและเริ่มซ่อมแล้ว',intro:'รายการที่คุณแจ้งมีช่างรับงานแล้ว และอยู่ระหว่างดำเนินการซ่อม',button:'ติดตามสถานะงาน'},completed:{subject:'ปิดงานซ่อมแล้ว ',heading:'งานซ่อมเสร็จสิ้น',intro:'รายการที่คุณแจ้งดำเนินการเสร็จแล้ว',button:'เปิดรายละเอียดงาน'},assigned:{subject:'มอบหมายงานซ่อม ',heading:'คุณได้รับมอบหมายงานซ่อม',intro:'เจ้าหน้าที่มอบหมายงานนี้ให้คุณดำเนินการ',button:'เปิดงานซ่อม'},opened:{subject:'เปิดงานแจ้งซ่อมให้คุณแล้ว ',heading:'เจ้าหน้าที่เปิดงานแจ้งซ่อมให้คุณแล้ว',intro:'เจ้าหน้าที่บันทึกปัญหาที่คุณแจ้งเข้าระบบแล้ว ติดตามสถานะได้จากเมนูรายการของฉัน',button:'ติดตามสถานะงาน'},cancelled:{subject:'ยกเลิกรายการแจ้งซ่อม ',heading:'รายการแจ้งซ่อมถูกยกเลิก',intro:'เจ้าหน้าที่ยกเลิกรายการที่คุณแจ้ง หากยังต้องการให้ซ่อม กรุณาแจ้งใหม่หรือติดต่อเจ้าหน้าที่',button:'เปิดรายการแจ้งซ่อม'}}[eventType];
   const subject=copy.subject+repair.ticketNo;
   const escapeHtml=value=>String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const appUrl=ScriptApp.getService().getUrl(), urgency=String(repair.urgency||'ปกติ');
@@ -100,25 +100,33 @@ function validateUploadedFiles_(user,submitted) {
     return {id:file.id,name:file.name,mimeType:file.mimeType,url:'https://drive.google.com/open?id='+encodeURIComponent(file.id)};
   });
 }
+const INTAKE_CHANNELS={phone:'โทรศัพท์','walk-in':'มาแจ้งด้วยตนเอง',email:'อีเมล'};
+/** Users report their own jobs; Admins and Officers record one on a reporter's behalf when it arrives by phone, in person or by email. */
 function createRepair(token,data) {
-  const user=requireUser_(token,['User']);data=data||{};
+  const user=requireUser_(token,['User','Admin','Officer']);data=data||{};
+  const onBehalf=user.role!=='User';
+  const reporter=onBehalf?rows_('users').find(u=>String(u.userId)===String(data.reporterId)&&(u.active===true||String(u.active)==='TRUE')):user;
+  if(!reporter)throw new Error('กรุณาเลือกผู้แจ้งจากรายชื่อ');
+  if(onBehalf&&!INTAKE_CHANNELS[data.channel])throw new Error('กรุณาเลือกช่องทางที่รับแจ้ง');
   const title=String(data.title||'').trim(), location=String(data.location||'').trim(), category=rows_('categories').find(c=>String(c.categoryId)===String(data.categoryId)&&(c.active===true||String(c.active)==='TRUE'));
   if(!title||title.length>180)throw new Error('กรุณาระบุอาการ/ปัญหา (ไม่เกิน 180 ตัวอักษร)');
   if(!location)throw new Error('กรุณาระบุสถานที่/ห้อง'); if(!category)throw new Error('กรุณาเลือกหมวดหมู่');
   const urgency=String(data.urgency||'ปกติ');if(['ต่ำ','ปกติ','ด่วน'].indexOf(urgency)<0)throw new Error('ระดับความเร่งด่วนไม่ถูกต้อง');
-  const branch=String(data.branch||user.branch||'').trim();if(!branch||!branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาที่ถูกต้อง');
+  const branch=String(data.branch||reporter.branch||'').trim();if(!branch||!branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาที่ถูกต้อง');
   let asset=null;if(data.assetId){asset=rows_('assets').find(a=>String(a.assetId)===String(data.assetId));if(!asset||asset.assetStatus==='DISPOSED')throw new Error('ไม่พบอุปกรณ์ที่เลือก กรุณาเลือกจากรายการใหม่');}
   const files=validateUploadedFiles_(user,data.files);
-  const repair=withScriptLock_(()=>insertRepair_({reporterId:user.userId,reporterName:user.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,filesJson:JSON.stringify(files),assetId:asset?asset.assetId:'',assetLabel:asset?assetLabel_(asset):''},'สร้างรายการแจ้งซ่อม'));
-  return {repairId:repair.repairId,ticketNo:repair.ticketNo,notifications:notifySafely_(()=>notifyNewRepair_(repair))};
+  const repair=withScriptLock_(()=>insertRepair_({reporterId:reporter.userId,reporterName:reporter.fullName,title,categoryId:category.categoryId,categoryName:category.name,branch,location,details:String(data.details||''),urgency,filesJson:JSON.stringify(files),assetId:asset?asset.assetId:'',assetLabel:asset?assetLabel_(asset):''},onBehalf?'เปิดงานแทนโดย '+user.fullName+' ('+INTAKE_CHANNELS[data.channel]+')':'สร้างรายการแจ้งซ่อม',user.fullName));
+  const result={repairId:repair.repairId,ticketNo:repair.ticketNo,notifications:notifySafely_(()=>notifyNewRepair_(repair))};
+  if(onBehalf)result.reporterNotifications=notifySafely_(()=>notifyReporter_('opened',repair));
+  return result;
 }
 /** Issues the next RE-yy/nnn number and appends a waiting repair. Call inside the script lock. */
-function insertRepair_(fields,historyNote) {
+function insertRepair_(fields,historyNote,by) {
   const year=Number(Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy'))+543, counter=sheet_('counters'), values=counter.getDataRange().getValues();
   let number=1,row=-1;for(let i=1;i<values.length;i++)if(Number(values[i][0])===year){number=Number(values[i][1])+1;row=i+1;break;}
   if(row<0)counter.appendRow([year,number]);else counter.getRange(row,2).setValue(number);
   const now=new Date();
-  const repair=Object.assign({estimate:'',approvedAmount:'',assigneeId:'',assigneeName:'',filesJson:'[]',cancelledAt:'',assetId:'',assetLabel:'',details:'',urgency:'ปกติ'},fields,{repairId:Utilities.getUuid(),ticketNo:'RE-'+String(year).slice(-2)+'/'+String(number).padStart(3,'0'),createdAt:now,updatedAt:now,status:'รอรับงาน',historyJson:JSON.stringify([{at:now.toISOString(),status:'รอรับงาน',by:fields.reporterName,note:historyNote}])});
+  const repair=Object.assign({estimate:'',approvedAmount:'',assigneeId:'',assigneeName:'',filesJson:'[]',cancelledAt:'',assetId:'',assetLabel:'',details:'',urgency:'ปกติ'},fields,{repairId:Utilities.getUuid(),ticketNo:'RE-'+String(year).slice(-2)+'/'+String(number).padStart(3,'0'),createdAt:now,updatedAt:now,status:'รอรับงาน',historyJson:JSON.stringify([{at:now.toISOString(),status:'รอรับงาน',by:by||fields.reporterName,note:historyNote}])});
   appendObject_('repairs',repair);
   return repair;
 }

@@ -22,7 +22,7 @@ window.runAudit = async function () {
     });
   };
   const go = async (page, settle = 350) => { state.page = page; renderPage(); await wait(settle); };
-  const pages = state.user.role === 'User' ? ['dashboard', 'new', 'myrepairs', 'profile'] : ['dashboard', 'repairs', 'calendar', 'assets', 'pm', 'users', 'categories', 'branches', 'reports', 'profile'];
+  const pages = state.user.role === 'User' ? ['dashboard', 'new', 'myrepairs', 'profile'] : ['dashboard', 'repairs', ...(['Admin', 'Officer'].includes(state.user.role) ? ['new'] : []), 'calendar', 'assets', 'pm', 'users', 'categories', 'branches', 'reports', 'profile'];
   for (const page of pages) {
     await go(page, page === 'calendar' ? 2500 : 400);
     check(page, document.getElementById('appShell'));
