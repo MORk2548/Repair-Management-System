@@ -43,12 +43,15 @@ function changeMyPassword(token, currentPassword, newPassword) {
     if(!user||!verifyPassword_(currentPassword,user))throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');
     const salt=Utilities.getUuid();
     updateObject_('users','userId',user.userId,{salt,passwordHash:passwordHash_(newPassword,salt)});
-    const current=hashToken_(String(token),'session'), sh=sheet_('sessions'), data=sh.getDataRange().getValues();
-    let signedOut=0;
-    for(let i=data.length-1;i>0;i--)if(String(data[i][1])===String(user.userId)&&String(data[i][0])!==current){sh.deleteRow(i+1);signedOut++;}
-    if(signedOut)markWritten_('sessions');
-    return {signedOutOtherSessions:signedOut};
+    return {signedOutOtherSessions:deleteSessions_(user.userId,hashToken_(String(token),'session'))};
   });
+}
+/** Deletes every session of userId except the one whose hash is keepHash. Call inside the script lock. */
+function deleteSessions_(userId, keepHash) {
+  const sh=sheet_('sessions'), data=sh.getDataRange().getValues(); let removed=0;
+  for(let i=data.length-1;i>0;i--)if(String(data[i][1])===String(userId)&&String(data[i][0])!==keepHash){sh.deleteRow(i+1);removed++;}
+  if(removed)markWritten_('sessions');
+  return removed;
 }
 function logout(token) {
   if(!token)return true;
@@ -74,18 +77,24 @@ function saveUser(token, data) {
   if(!fullName)throw new Error('กรุณาระบุชื่อ-นามสกุล');
   if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('รูปแบบอีเมลไม่ถูกต้อง');
   if(APP.roles.indexOf(role)<0)throw new Error('บทบาทไม่ถูกต้อง');
-  const all=rows_('users'), existing=all.find(u=>String(u.userId)===String(data.userId));
-  if(all.some(u=>String(u.username).toLowerCase()===username&&String(u.userId)!==String(data.userId)))throw new Error('ชื่อผู้ใช้นี้มีอยู่แล้ว');
-  const branch=String(data.branch||'').trim();
-  if(branch && !branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาจากรายการที่กำหนด');
-  const record={username,fullName,email,role,department:String(data.department||''),branch,position:String(data.position||''),active:true};
-  if(existing){
-    if(data.password){if(String(data.password).length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');const salt=Utilities.getUuid();record.salt=salt;record.passwordHash=passwordHash_(String(data.password),salt);}
-    updateObject_('users','userId',existing.userId,record); return {userId:existing.userId};
-  }
-  if(String(data.password||'').length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
-  const salt=Utilities.getUuid(); record.userId=Utilities.getUuid();record.salt=salt;record.passwordHash=passwordHash_(String(data.password),salt);record.createdAt=new Date();
-  appendObject_('users',record);return {userId:record.userId};
+  const isActiveAdmin=u=>u.role==='Admin'&&(u.active===true||String(u.active)==='TRUE');
+  return withScriptLock_(()=>{
+    const all=freshRows_('users'), existing=all.find(u=>String(u.userId)===String(data.userId));
+    if(all.some(u=>String(u.username).toLowerCase()===username&&String(u.userId)!==String(data.userId)))throw new Error('ชื่อผู้ใช้นี้มีอยู่แล้ว');
+    const branch=String(data.branch||'').trim();
+    if(branch && !branchOptions_().some(b=>b.name===branch))throw new Error('กรุณาเลือกสาขาจากรายการที่กำหนด');
+    const record={username,fullName,email,role,department:String(data.department||''),branch,position:String(data.position||''),active:true};
+    if(existing){
+      if(isActiveAdmin(existing)&&role!=='Admin'&&!all.some(u=>isActiveAdmin(u)&&String(u.userId)!==String(existing.userId)))throw new Error('ต้องมีผู้ดูแลระบบ (Admin) อย่างน้อย 1 คน จึงเปลี่ยนบทบาทของบัญชีนี้ไม่ได้');
+      if(data.password){if(String(data.password).length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');const salt=Utilities.getUuid();record.salt=salt;record.passwordHash=passwordHash_(String(data.password),salt);}
+      updateObject_('users','userId',existing.userId,record);
+      // A reset is usually because the account is lost or shared, so its other devices must sign in again with the new password.
+      return {userId:existing.userId,signedOutSessions:data.password?deleteSessions_(existing.userId,hashToken_(String(token),'session')):0};
+    }
+    if(String(data.password||'').length<8)throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+    const salt=Utilities.getUuid(); record.userId=Utilities.getUuid();record.salt=salt;record.passwordHash=passwordHash_(String(data.password),salt);record.createdAt=new Date();
+    appendObject_('users',record);return {userId:record.userId};
+  });
 }
 function deleteUser(token, userId) {
   const me=requireUser_(token,['Admin']);
