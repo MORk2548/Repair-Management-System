@@ -76,8 +76,11 @@ function getDashboard(token) {
   const list=user.role==='User'?all.filter(r=>String(r.reporterId)===String(user.userId)):all;
   const stats={total:list.length,waiting:list.filter(r=>['รอรับงาน','รอประเมิน','รออนุมัติ'].includes(r.status)).length,inProgress:list.filter(r=>r.status==='กำลังซ่อม').length,completed:list.filter(r=>r.status==='เสร็จสิ้น').length};
   const categories=rows_('categories').filter(c=>c.active===true||String(c.active)==='TRUE').map(c=>({name:c.name,color:c.color,count:list.filter(r=>String(r.categoryId)===String(c.categoryId)).length}));
-  const now=new Date(), monthly=[];
-  for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=Utilities.formatDate(d,Session.getScriptTimeZone(),'yyyy-MM');monthly.push({label:Utilities.formatDate(d,Session.getScriptTimeZone(),'MMM yy'),count:list.filter(r=>{const createdAt=new Date(r.createdAt);return !isNaN(createdAt.getTime())&&Utilities.formatDate(createdAt,Session.getScriptTimeZone(),'yyyy-MM')===key;}).length});}
+  // Month starts in the script zone are computed once and each repair is bucketed by timestamp; formatting every repair's date per month cost two service calls each.
+  const tz=Session.getScriptTimeZone(), now=new Date(), monthStart=i=>new Date(now.getFullYear(),now.getMonth()-i,1);
+  const bounds=[5,4,3,2,1,0,-1].map(i=>Utilities.parseDate(Utilities.formatDate(monthStart(i),tz,'yyyy-MM')+'-01 00:00:00',tz,'yyyy-MM-dd HH:mm:ss').getTime()), counts=[0,0,0,0,0,0];
+  list.forEach(r=>{const t=new Date(r.createdAt).getTime();for(let m=0;m<6;m++)if(t>=bounds[m]&&t<bounds[m+1]){counts[m]++;break;}});
+  const monthly=[5,4,3,2,1,0].map((i,m)=>({label:Utilities.formatDate(monthStart(i),tz,'MMM yy'),count:counts[m]}));
   return {stats,categories,monthly};
 }
 /** Checks files the caller uploaded through startUpload: in the upload folder, uploaded by this user, an image. Returns the stored file records. */
