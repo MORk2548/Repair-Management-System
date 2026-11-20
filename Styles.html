@@ -400,6 +400,36 @@
         overscroll-behavior: contain
     }
 
+    .sidebar::-webkit-scrollbar {
+        width: 10px
+    }
+
+    .sidebar::-webkit-scrollbar-track {
+        background: transparent
+    }
+
+    .sidebar::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, .14);
+        border: 3px solid transparent;
+        border-radius: 99px;
+        background-clip: padding-box
+    }
+
+    .sidebar:hover::-webkit-scrollbar-thumb {
+        background-color: rgba(255, 255, 255, .3)
+    }
+
+    .sidebar::-webkit-scrollbar-thumb:active {
+        background-color: rgba(255, 255, 255, .45)
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        .sidebar {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, .22) transparent
+        }
+    }
+
     .side-brand {
         padding: 0 9px 25px;
         border-bottom: 1px solid #ffffff18
