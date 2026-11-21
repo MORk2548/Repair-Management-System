@@ -5,7 +5,7 @@ function fakeSheet(rows){const g=()=>rows.length;return{rows,getDataRange:()=>({
 const ctx={CacheService:{getScriptCache:()=>({get:k=>ctx.__c[k]??null,put:(k,v)=>{ctx.__c[k]=v;},remove:k=>{delete ctx.__c[k];}})},__c:{},console,Date,JSON,String,Number,Error,Object,Set,Math,
  Utilities:{newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))].map(b=>b>127?b-256:b)}),getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()].map(b=>b>127?b-256:b),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{},
   parseDate:(s)=>new Date(s+'T00:00:00+07:00'),formatDate:(d)=>new Date(d.getTime()+7*36e5).toISOString().slice(0,10)},
- Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})},LockService:{getScriptLock:()=>({waitLock(){ctx.locks++;},releaseLock(){ctx.locks--;}})},locks:0};
+ Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})},LockService:{getScriptLock:()=>({tryLock(){this.waitLock();return true;},waitLock(){ctx.locks++;},releaseLock(){ctx.locks--;}})},locks:0};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs'].forEach(f=>vm.runInContext(fs.readFileSync(dir+'/'+f,'utf8'),ctx));
 const h=t=>vm.runInContext(`hashToken_('${t}','session')`,ctx);
 const assetHeaders=vm.runInContext("['assetId',...ASSET_FIELDS,'assetStatus','createdAt','updatedAt']",ctx);

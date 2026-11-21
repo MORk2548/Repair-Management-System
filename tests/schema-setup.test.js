@@ -9,7 +9,7 @@ const ctx={console:{log:s=>logs.push(String(s)),error(){}},Date,JSON,String,Numb
  CacheService:{getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v)=>{cache[k]=v;},remove:k=>{delete cache[k];}})},
  Utilities:{getUuid:()=>crypto.randomUUID(),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()],newBlob:s=>({getBytes:()=>[...Buffer.from(s)]}),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{}},
  Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]??null,setProperty:(k,v)=>{props[k]=v;}})},
- LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},MailApp:{getRemainingDailyQuota:()=>100},DriveApp:{createFolder:()=>({getId:()=>'f2'})},
+ LockService:{getScriptLock:()=>({tryLock(){this.waitLock();return true;},waitLock(){},releaseLock(){}})},MailApp:{getRemainingDailyQuota:()=>100},DriveApp:{createFolder:()=>({getId:()=>'f2'})},
  ScriptApp:{getProjectTriggers:()=>triggers,newTrigger:h=>({timeBased:()=>({everyDays:()=>({atHour:()=>({create:()=>triggers.push({getHandlerFunction:()=>h})})})})})}};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs','Assets.gs','Maintenance.gs','DriveUpload.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),ctx));
 const H=s=>vm.runInContext(s,ctx),tok=id=>H(`hashToken_('${id}','session')`),J=v=>JSON.parse(JSON.stringify(v)),reset=()=>H('for (const k in rowsCache_) delete rowsCache_[k]; spreadsheet_ = null');

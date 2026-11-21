@@ -154,7 +154,10 @@ function installDailyTrigger_(handler, hour) {
   if (ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === handler)) return false;
   ScriptApp.newTrigger(handler).timeBased().everyDays(1).atHour(hour).create(); return true;
 }
-function withScriptLock_(fn) { const lock = LockService.getScriptLock(); lock.waitLock(10000); try { return fn(); } finally { lock.releaseLock(); } }
+const LOCK_WAIT_MS = 10000;
+// waitLock's own timeout error is English and technical; users only need to know to try again.
+function scriptLock_() { const lock = LockService.getScriptLock(); if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error('ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองใหม่อีกครั้งในไม่กี่วินาที'); return lock; }
+function withScriptLock_(fn) { const lock = scriptLock_(); try { return fn(); } finally { lock.releaseLock(); } }
 // Sheets parses typed text: "=..." becomes a live formula, "0123" loses its zero, "2026-01-01" turns into a date. The leading
 // apostrophe stores the exact text; Sheets hides it and getValues() returns the text without it.
 function toCell_(value) { return typeof value === 'string' && value !== '' ? "'" + value : value; }

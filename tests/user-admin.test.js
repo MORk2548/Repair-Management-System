@@ -6,7 +6,7 @@ const ctx={console,Date,JSON,String,Number,Error,Object,Set,Map,Math,Array,locks
  CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
  Utilities:{getUuid:()=>crypto.randomUUID(),newBlob:s=>({getBytes:()=>[...Buffer.from(String(s))]}),computeDigest:(_,s)=>[...crypto.createHash('sha256').update(typeof s==='string'?s:Buffer.from(s.map(b=>b&255))).digest()],base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),DigestAlgorithm:{},Charset:{}},
  Session:{getScriptTimeZone:()=>'Asia/Bangkok'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>'X'})},
- LockService:{getScriptLock:()=>({waitLock(){ctx.locks++;},releaseLock(){ctx.locks--;}})}};
+ LockService:{getScriptLock:()=>({tryLock(){this.waitLock();return true;},waitLock(){ctx.locks++;},releaseLock(){ctx.locks--;}})}};
 vm.createContext(ctx);['Code.gs','Auth.gs','Repairs.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),ctx));
 const H=s=>vm.runInContext(s,ctx),tok=t=>H(`hashToken_('${t}','session')`);
 const user=(id,role,active=true)=>[id,id,'x','s',id,'',role,'','','',active];

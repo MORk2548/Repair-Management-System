@@ -146,7 +146,7 @@ function updateRepairStatus(token,repairId,action,data) {
   const assignee=action==='assign'?rows_('users').find(u=>String(u.userId)===String(data.assigneeId)&&(u.active===true||String(u.active)==='TRUE')&&['Admin','Officer','Technician'].includes(u.role)):null;
   if(action==='assign'&&!assignee)throw new Error('กรุณาเลือกผู้รับผิดชอบที่เป็นเจ้าหน้าที่หรือช่าง');
   const afterFiles=action==='complete'?validateUploadedFiles_(user,data.files):[];
-  const lock=LockService.getScriptLock();lock.waitLock(10000);let changedRepair=null,wasWaiting=false;
+  const lock=scriptLock_();let changedRepair=null,wasWaiting=false;
   try {
     const repair=freshRows_('repairs').find(r=>String(r.repairId)===String(repairId));
     if(!repair)throw new Error('ไม่พบรายการแจ้งซ่อม');
@@ -189,7 +189,7 @@ function respondToCompletion(token,repairId,action,reason) {
   return {notifications:assignee?notifySafely_(()=>sendRepairNotification_([assignee],'reopened',changed)):null};
 }
 function cancelMyRepair(token,repairId) {
-  const user=requireUser_(token,['User']),lock=LockService.getScriptLock();lock.waitLock(10000);
+  const user=requireUser_(token,['User']),lock=scriptLock_();
   try {
     const repair=freshRows_('repairs').find(r=>String(r.repairId)===String(repairId));
     if(!repair||String(repair.reporterId)!==String(user.userId))throw new Error('ไม่พบรายการแจ้งซ่อม');
