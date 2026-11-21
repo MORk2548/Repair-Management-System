@@ -6,8 +6,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.min.css" integrity="sha384-9zhnRArCpusIVIudEVdI3QmXKH9nCjEGc2rNvdcQ1utx3a3zbLtW3rBOeJ2PvupL" crossorigin="anonymous" referrerpolicy="no-referrer">
   <?!= include('Styles'); ?>
 </head>
 <body>
@@ -22,9 +22,9 @@
     <main class="main-area"><header class="topbar"><button class="icon-btn menu-toggle" data-action="sidebar-toggle" aria-label="เปิดเมนู"><i class="fa-solid fa-bars-staggered"></i></button><div class="breadcrumb"><span>ระบบงาน</span><i class="fa-solid fa-chevron-right"></i><b id="pageCrumb">ภาพรวม</b></div><div class="topbar-right"><div class="today-chip"><i class="fa-regular fa-calendar"></i><span id="todayLabel"></span></div><div class="topbar-divider"></div><div class="top-user"><span class="top-user-name" id="topUserName"></span><span class="top-avatar" id="topAvatar">R</span></div></div></header><div id="pageContent" class="page-content"></div></main>
   </div>
   <div id="modalRoot"></div>
-  <div id="libSources" hidden data-fullcalendar="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js" data-fullcalendar-th="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/th.global.min.js"></div>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
+  <div id="libSources" hidden data-fullcalendar="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js" data-fullcalendar-th="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/th.global.min.js" data-fullcalendar-sri="sha384-B1OFx8Gy9GjPu8UbUyXbGQpzll9ubAUQ9agInFJ8NnD7nYG1u/CLR+Sqr5yifl4q" data-fullcalendar-th-sri="sha384-Ltyiri3QnBAT63URZEoImZq3TGrBzVmavpR8eRs0zg0iXLsX6u5panx9IAUinkuw"></div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" integrity="sha384-JUh163oCRItcbPme8pYnROHQMC6fNKTBWtRG3I3I0erJkzNgL7uxKlNwcrcFKeqF" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" integrity="sha384-YB/DdIkloKoRpclWB8bNcYXWakt57USgtQPDzvnIDHYU0lasD5eWlXVo1S4ODukY" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <?!= include('Client'); ?>
 </body>
 </html>
