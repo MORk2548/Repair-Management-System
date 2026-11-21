@@ -20,7 +20,7 @@ const table = (key, n, make) => sheet([schema[key], ...Array.from({ length: n },
 const token = 'tok', history = JSON.stringify(Array.from({ length: 4 }, (_, i) => ({ at: new Date(now - i * D), by: 'ช่างเอ', status: 'กำลังซ่อม', note: 'ตรวจสอบและเปลี่ยนอะไหล่ตามที่แจ้ง' })));
 const sheets = {
   Users: table('users', 60, i => ({ userId: 'u' + i, username: 'u' + i, fullName: 'ผู้ใช้ ' + i, role: i ? 'Technician' : 'Admin', active: true })),
-  Sessions: table('sessions', 1, () => ({ tokenHash: 'tok', userId: 'u0', expiresAt: new Date(now + D) })),
+  Sessions: table('sessions', 1, () => ({ tokenHash: 'tok', userId: 'u0', expiresAt: new Date(Date.now() + D) })),
   Repairs: table('repairs', 3000, i => ({ repairId: 'r' + i, ticketNo: 'RE-' + i, categoryId: 'k' + (i % 6), createdAt: new Date(now - (i % 700) * D - (i % 24) * 36e5), updatedAt: new Date(now - (i % 700) * D), title: 'งานซ่อม ' + i, status: i % 5 ? 'เสร็จสิ้น' : 'รอรับงาน', filesJson: '[]', historyJson: history })),
   Assets: table('assets', 500, i => ({ assetId: 'A' + i, assetName: 'เครื่อง ' + i, warrantyExpire: new Date(now + (i - 250) * 3 * D), assetStatus: 'ACTIVE' })),
   CheckTypes: table('checkTypes', 8, i => ({ checkTypeId: 'c' + i, name: 'ตรวจ ' + i, itemsJson: JSON.stringify(H('PM_INITIAL_CHECK_TYPES')[i % 2][1]), active: true })),
