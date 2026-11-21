@@ -100,5 +100,9 @@ function deleteUser(token, userId) {
   const me=requireUser_(token,['Admin']);
   if(String(me.userId)===String(userId))throw new Error('ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่');
   const user=rows_('users').find(u=>String(u.userId)===String(userId)); if(!user)throw new Error('ไม่พบผู้ใช้');
+  // A deactivated assignee keeps receiving the job and its PM reminders, so the work has to move first.
+  const jobs=rows_('repairs').filter(r=>String(r.assigneeId)===String(userId)&&r.status==='กำลังซ่อม');
+  const plans=(sheet_('plans')?rows_('plans'):[]).filter(p=>String(p.assigneeId)===String(userId)&&(p.active===true||String(p.active)==='TRUE'));
+  if(jobs.length||plans.length)throw new Error('โอนงานก่อนปิดบัญชีนี้: '+[jobs.length?'งานกำลังซ่อม '+jobs.length+' งาน ('+jobs.slice(0,5).map(r=>r.ticketNo).join(', ')+(jobs.length>5?' และอื่น ๆ':'')+') ใช้ปุ่มเปลี่ยนผู้รับผิดชอบในงาน':'',plans.length?'แผน PM '+plans.length+' แผน แก้ผู้รับผิดชอบในเมนูแผนบำรุงรักษา':''].filter(Boolean).join(' และ '));
   updateObject_('users','userId',userId,{active:false}); return true;
 }
